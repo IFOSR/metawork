@@ -5,6 +5,23 @@ AnyFusion release entries remain unchanged for auditability.
 
 The project follows [Semantic Versioning](https://semver.org/) for public releases.
 
+## [0.1.32] - 2026-11-28
+
+- Enforce a closed `noActionCategory` contract (`social_or_greeting`,
+  `preference_or_context_ack`, `metawork_meta_help`, `explicit_no_work`) on
+  Manager `no_action` proposals, removing any broad Q&A or catch-all exit so
+  substantive domain questions, methodology/analytical frameworks, research,
+  writing and deliverables consistently route through `plan_work_graph` to
+  authorized Executors.
+- Persist `noActionCategory` and the Manager's reason in
+  `task_plan_admission_results.detail_json`, expose `noActionCategory` in
+  planning completion traces, and emit a diagnostic warning when a `no_action`
+  reply exceeds 600 characters.
+- Normalize accepted completion metadata and reconcile accepted delivery facts
+  so temporary input files are excluded from deliverables, post-acceptance
+  delivery failures update durable state, and exact result retry and DAG
+  presentation stay consistent (includes commit `2e8301f7`).
+
 ## [0.1.31] - 2026-11-16
 
 - Land failures during shared read-only Workspace preparation through the existing
