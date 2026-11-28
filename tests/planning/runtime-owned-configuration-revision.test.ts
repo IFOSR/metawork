@@ -93,8 +93,29 @@ describe('runtime-owned configuration revision', () => {
     const normalized = normalizePlanningAgentPlanInput(plan, {
       configurationRevision: DOTTED_REVISION,
     });
-    expect(normalized).toMatchObject({ clarificationQuestion: null });
+    expect(normalized).toMatchObject({ clarificationQuestion: null, noActionCategory: null });
     expect(PlanningAgentPlanSchema.safeParse(normalized).success).toBe(true);
+  });
+
+  it('never defaults an omitted noActionCategory when action is no_action', () => {
+    const plan = currentSchemaPlan();
+    plan.action = 'no_action';
+    plan.workGraph = null;
+    plan.workspaceIntent = null;
+    plan.task = {
+      binding: 'none',
+      taskId: null,
+      control: 'none',
+      scope: null,
+      title: null,
+      goal: null,
+      includeRecentConversationContext: false,
+      priority: null,
+    };
+    const normalized = normalizePlanningAgentPlanInput(plan, {
+      configurationRevision: DOTTED_REVISION,
+    });
+    expect(PlanningAgentPlanSchema.safeParse(normalized).success).toBe(false);
   });
 
   it('keeps clarification actions subject to the semantic question requirement', () => {

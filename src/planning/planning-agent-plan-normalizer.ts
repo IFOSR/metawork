@@ -43,6 +43,19 @@ function normalizeNullableClarification(
   return { ...plan, clarificationQuestion: null };
 }
 
+/**
+ * Non-no_action proposals may omit `noActionCategory`; normalize missing values
+ * to null so executable/control/clarification proposals never fail on a
+ * no_action-only field. `no_action` itself is NEVER defaulted: the Manager must
+ * explicitly pick one of the closed categories or switch to `plan_work_graph`.
+ */
+function normalizeNoActionCategory(
+  plan: Record<string, unknown>,
+): Record<string, unknown> {
+  if (plan.noActionCategory !== undefined || plan.action === 'no_action') return plan;
+  return { ...plan, noActionCategory: null };
+}
+
 const PLAN_SCHEMA_VERSION = 9;
 const PLANNER_SOURCE = 'anyfusion-planner';
 
@@ -74,7 +87,8 @@ export function normalizePlanningAgentPlanInput(
     ? { ...hostOwned, task: { ...(hostOwned.task as Record<string, unknown>), taskId: null } }
     : hostOwned;
   const withNullableClarification = normalizeNullableClarification(normalized);
-  const withPriority = normalizeSchedulingPriority(withNullableClarification);
+  const withNoActionCategory = normalizeNoActionCategory(withNullableClarification);
+  const withPriority = normalizeSchedulingPriority(withNoActionCategory);
   if (!revision || !isRecord(withPriority.workGraph)) return withPriority;
   const workGraph = withPriority.workGraph;
   if (workGraph.configurationRevision === revision) return withPriority;

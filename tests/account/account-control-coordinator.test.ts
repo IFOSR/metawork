@@ -139,8 +139,9 @@ function planProposedEvent(id: string, sessionId: string, generationId: string):
       schemaVersion: 9,
       action: 'no_action',
       confidence: 1,
-      reason: 'answer',
+      reason: 'explicit no work',
       clarificationQuestion: null,
+      noActionCategory: 'explicit_no_work',
       task: {
         binding: 'none',
         taskId: null,
@@ -153,6 +154,7 @@ function planProposedEvent(id: string, sessionId: string, generationId: string):
       },
       risk: { level: 'low', requiresConfirmation: false, reasons: [] },
       authorizationResolution: null,
+      workspaceIntent: null,
       workGraph: null,
       source: 'anyfusion-planner',
     },

@@ -23,6 +23,8 @@ import type { ManagerPermissionVerdict } from '../../resource/manager-permission
 
 /** Feedback-driven repair attempts after a validation rejection. */
 const MAX_REPAIR_ATTEMPTS = 2;
+/** Diagnostic warning threshold for unexpectedly long `no_action` replies. */
+const NO_ACTION_OVERSIZED_REPLY_CHARS = 600;
 
 /** Workspace facts the Runtime owns; the Manager never derives them itself. */
 export interface ManagerTurnScope {
@@ -48,10 +50,12 @@ export class ManagerPlanningAgent implements PlanningAgent {
   private readonly agent: ManagerAgent;
   private readonly resolveScope: (context: PlanningContext) => ManagerTurnScope | Promise<ManagerTurnScope>;
   private readonly beforeModelCall?: ManagerPlanningAgentOptions['beforeModelCall'];
+  private readonly onDiagnostic?: (line: string) => void;
 
   constructor(options: ManagerPlanningAgentOptions) {
     this.resolveScope = options.resolveScope;
     this.beforeModelCall = options.beforeModelCall;
+    this.onDiagnostic = options.onDiagnostic;
     this.agent = new ManagerAgent({
       command: options.command,
       args: options.args,
@@ -76,6 +80,16 @@ export class ManagerPlanningAgent implements PlanningAgent {
         const reply = turn.assistantReply?.trim();
         if (!reply) {
           throw toPlannerRunError(new ManagerHostError('manager_invalid_output', 'Manager completed a no-action turn without a user reply'), context);
+        }
+        const rawCategory = (turn.proposal as { noActionCategory?: unknown } | null)?.noActionCategory;
+        const category = result.noActionCategory ?? (typeof rawCategory === 'string' ? rawCategory : 'unknown');
+        this.onDiagnostic?.(
+          `[manager] no_action accepted category=${category} replyLength=${reply.length} planId=${result.planId}`,
+        );
+        if (reply.length > NO_ACTION_OVERSIZED_REPLY_CHARS) {
+          this.onDiagnostic?.(
+            `[manager] manager_no_action_oversized_reply category=${category} replyLength=${reply.length} threshold=${NO_ACTION_OVERSIZED_REPLY_CHARS} planId=${result.planId}`,
+          );
         }
         return { ...result, displayText: reply };
       }

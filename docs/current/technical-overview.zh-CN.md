@@ -214,9 +214,12 @@ Context Bridge 不返回私有发布路径、绝对 Workspace 路径或凭据。
 
 语义 RPC 不开放 Web 侦察工具。`direct_reply` 已从计划契约中移除（2026-11-10，
 无兼容路径）：每个语义提案只能是 `clarification`、`task_control`、
-`plan_work_graph`、`authorization_resolution` 或 `no_action`；工作、分析、调研、
-报告、产物、Workspace 变更和其他用户可见结果必须路由给 Executor，通过
-`plan_work_graph` 完成。实时或依赖来源的事实、用户提供的 URL 和公开网络
+`plan_work_graph`、`authorization_resolution` 或 `no_action`；所有实质性请求
+（含领域问答、方法论/分析框架、研究、撰写、报告、产物、Workspace 变更等）都必须通过
+`plan_work_graph` 路由给 Executor 完成。`no_action` 必须显式声明封闭的
+`noActionCategory`（`social_or_greeting`、`preference_or_context_ack`、
+`metawork_meta_help`、`explicit_no_work`），不设“普通问答/其他”宽泛出口，且准入结果
+会持久化记录分类与理由以便核查。实时或依赖来源的事实、用户提供的 URL 和公开网络
 研究请求直接路由给覆盖 `current-web-research` 的 AgentClass，由 Executor
 执行最终 Web 检索，并通过 `contextRefs` 接收有界的当前用户输入。Shell、
 语义 Planner 无法完成的 Workspace

@@ -254,4 +254,20 @@ describe('plan admission outcome recording', () => {
     } as ControlDecision);
     expect(setup.results.find(setup.request.id)).toBeNull();
   });
+
+  it('persists noActionCategory and reason in detail when applying a no_action admission', async () => {
+    const setup = harness('plan_no_action_audit');
+    await setup.runtime.applyPlanAdmission(
+      { status: 'no_action', category: 'metawork_meta_help', reason: 'User asked which workspace is bound' },
+      { proposalId: setup.request.id, userInput: '这个工作区绑定的哪个目录？', conversationId: 'conversation-record' },
+    );
+    expect(setup.results.find(setup.request.id)).toMatchObject({
+      status: 'no_action',
+      reason: 'User asked which workspace is bound',
+      detail: {
+        category: 'metawork_meta_help',
+        reason: 'User asked which workspace is bound',
+      },
+    });
+  });
 });

@@ -13,7 +13,7 @@ import type {
   WorkspaceIntent,
 } from '../core/workspace-execution.js';
 import { validatePlanningAgentPlan } from '../planning/planning-agent-plan-validator.js';
-import type { PlanningAgentPlan } from '../planning/planning-types.js';
+import type { NoActionCategory, PlanningAgentPlan } from '../planning/planning-types.js';
 import { isTerminalTaskStatus, type TaskStatus } from '../task/task-state.js';
 import { contextRefKey, validateWorkGraph as validateWorkGraphStructure } from '../work-graph/index.js';
 import type { WorkGraphProposal } from '../work-graph/types.js';
@@ -71,7 +71,7 @@ export interface PlanAdmissionSnapshot {
 export type PlanAdmissionOutcome =
   | { status: 'rejected' }
   | { status: 'clarification'; question: string }
-  | { status: 'no_action' }
+  | { status: 'no_action'; category: NoActionCategory }
   | { status: 'permission_resolution'; taskId: string; requestId: string; resolution: 'approve' | 'deny'; plannerPlanId: string }
   | { status: 'task_control'; task: PlanningAgentPlan['task'] }
   | {
@@ -130,7 +130,16 @@ export function authorizePlanAdmission(
   if (proposal.action === 'clarification') {
     return admission({ status: 'clarification', question: proposal.clarificationQuestion ?? 'Please clarify your request.' }, proposal.reason);
   }
-  if (proposal.action === 'no_action') return admission({ status: 'no_action' }, 'no runtime action required');
+  if (proposal.action === 'no_action') {
+    const category = proposal.noActionCategory;
+    if (!category) {
+      return admission({ status: 'rejected' }, 'no_action requires a closed noActionCategory');
+    }
+    return admission(
+      { status: 'no_action', category },
+      proposal.reason.trim() || 'no runtime action required',
+    );
+  }
   if (proposal.action === 'authorization_resolution') {
     const resolution = proposal.authorizationResolution;
     if (!resolution || !snapshot.pendingAuthorizationRequest || resolution.requestId !== snapshot.pendingAuthorizationRequest.requestId) {

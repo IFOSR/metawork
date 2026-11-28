@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ControlDecisionAction } from '../control/control-contracts.js';
 import type { ExecutorManualUserProfile } from '../configuration/types.js';
+import type { NoActionCategory } from './planning-types.js';
 
 export type PlannerProposalPurpose = 'kernel' | 'validation' | 'configuration';
 
@@ -40,6 +41,7 @@ export type PlannerProposalResult =
       submissionId: string;
       planId: string;
       outcome: PlannerProposalAcceptedOutcome;
+      noActionCategory?: NoActionCategory | null;
       displayText: string;
       taskId: string | null;
       kernel: { decisionId: string; action: ControlDecisionAction['type']; reason: string } | null;

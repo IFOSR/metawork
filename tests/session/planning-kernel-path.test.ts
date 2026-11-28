@@ -545,7 +545,7 @@ describe('natural-language planning/kernel path', () => {
   it('locks an accepted turn against a different submission', async () => {
     const harness = createSession('sess_native_conflict', plan());
     const firstPlan = plan({
-      id: 'plan_first', action: 'no_action', response: { directReply: null },
+      id: 'plan_first', action: 'no_action', noActionCategory: 'explicit_no_work', response: { directReply: null },
       task: {
         binding: 'none', taskId: null, control: 'none', scope: null,
         title: null, goal: null, includeRecentConversationContext: false, priority: null,

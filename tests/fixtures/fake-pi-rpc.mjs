@@ -117,6 +117,7 @@ function writePlan() {
     confidence: 0.86,
     reason: '用户要求直接实现服务；写入由 Executor 在 Conversation worktree 完成',
     clarificationQuestion: null,
+    noActionCategory: null,
     task: {
       binding: 'new',
       taskId: null,
@@ -166,8 +167,9 @@ function validDirectReply() {
     id: 'plan-1',
     action: 'no_action',
     confidence: 0.9,
-    reason: 'simple question',
+    reason: 'simple greeting',
     clarificationQuestion: null,
+    noActionCategory: 'social_or_greeting',
     task: {
       binding: 'none',
       taskId: null,

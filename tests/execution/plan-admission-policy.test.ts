@@ -15,7 +15,8 @@ describe('Task Runtime plan admission', () => {
     // produces the durable conclusion without any event/decision envelope.
     expect(first).toEqual({
       status: 'no_action',
-      reason: 'no runtime action required',
+      category: 'social_or_greeting',
+      reason: 'greeting acknowledged',
     });
   });
 
@@ -635,11 +636,18 @@ describe('admission conclusions without a ledger', () => {
   it('preserves the explicit clarification and no-action conclusions', () => {
     const clarification = structuredClone(event);
     clarification.proposal.action = 'clarification';
+    clarification.proposal.noActionCategory = null;
     clarification.proposal.clarificationQuestion = 'Which directory?';
     expect(authorizePlanAdmission(clarification, snapshot)).toMatchObject({ status: 'clarification', question: 'Which directory?' });
     clarification.proposal.action = 'no_action';
+    clarification.proposal.noActionCategory = 'social_or_greeting';
     clarification.proposal.clarificationQuestion = null;
-    expect(authorizePlanAdmission(clarification, snapshot).status).toBe('no_action');
+    expect(authorizePlanAdmission(clarification, snapshot)).toMatchObject({
+      status: 'no_action',
+      category: 'social_or_greeting',
+    });
+    clarification.proposal.noActionCategory = null;
+    expect(authorizePlanAdmission(clarification, snapshot).status).toBe('rejected');
   });
 
   it('asks for confirmation before admitting a risky or low-confidence change', () => {

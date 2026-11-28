@@ -11,6 +11,12 @@ const ACTION_VALUES = [
   'authorization_resolution',
   'no_action',
 ] as const;
+export const NO_ACTION_CATEGORY_VALUES = [
+  'social_or_greeting',
+  'preference_or_context_ack',
+  'metawork_meta_help',
+  'explicit_no_work',
+] as const;
 const TASK_BINDING_VALUES = ['new', 'reference', 'none'] as const;
 const TASK_CONTROL_VALUES = [
   'clear_tasks',
@@ -185,6 +191,14 @@ const PlanFieldsSchema = z.object({
   confidence: z.number().min(0).max(1),
   reason: z.string(),
   clarificationQuestion: z.string().nullable(),
+  noActionCategory: z.enum(NO_ACTION_CATEGORY_VALUES).nullable().describe(
+    'Required when action is no_action; must be null for every other action. Closed set only: '
+    + 'social_or_greeting (greetings, thanks, farewells, explicit echo/connectivity tests); '
+    + 'preference_or_context_ack (user states preferences or context with no question or work requested); '
+    + 'metawork_meta_help (questions solely about MetaWork usage, commands, bound workspace, or available roles); '
+    + 'explicit_no_work (user explicitly asks to do nothing). '
+    + 'Domain Q&A, methodology, frameworks, analysis, research, writing, or deliverables are NEVER no_action — use plan_work_graph.',
+  ),
   task: TaskSchema,
   risk: RiskSchema,
   authorizationResolution: AuthorizationResolutionSchema.nullable(),
@@ -195,6 +209,8 @@ const PlanFieldsSchema = z.object({
 
 type PlanCoherenceShape = {
   action: z.infer<typeof PlanFieldsSchema>['action'];
+  noActionCategory?: z.infer<typeof PlanFieldsSchema>['noActionCategory'];
+  clarificationQuestion: string | null;
   workGraph: unknown;
   authorizationResolution: unknown;
   conflictResolution?: unknown;
@@ -207,6 +223,34 @@ function applyPlanCoherence(
   plan: PlanCoherenceShape,
   context: z.RefinementCtx,
 ): void {
+  if (plan.action === 'no_action' && plan.noActionCategory == null) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['noActionCategory'],
+      message: 'no_action requires a closed noActionCategory (social_or_greeting, preference_or_context_ack, metawork_meta_help, or explicit_no_work); domain Q&A, methodology, frameworks, analysis, research, or deliverables must use plan_work_graph',
+    });
+  }
+  if (plan.action !== 'no_action' && plan.noActionCategory != null) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['noActionCategory'],
+      message: 'non-no_action actions require null noActionCategory',
+    });
+  }
+  if (plan.action === 'no_action' && plan.clarificationQuestion !== null) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['clarificationQuestion'],
+      message: 'no_action requires null clarificationQuestion',
+    });
+  }
+  if (plan.action === 'no_action' && plan.workspaceIntent != null) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['workspaceIntent'],
+      message: 'no_action requires null workspaceIntent',
+    });
+  }
   if (plan.action === 'plan_work_graph' && plan.workGraph === null) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['workGraph'], message: 'plan_work_graph requires workGraph' });
   }

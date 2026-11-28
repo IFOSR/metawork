@@ -176,7 +176,10 @@ export class SessionControlRuntime {
         return applied('clarification', null);
       }
       case 'no_action':
-        record({ status: 'no_action' });
+        record({
+          status: 'no_action',
+          detail: { category: result.category, reason: result.reason },
+        });
         this.deps.callbacks.refreshRuntimeState();
         return applied('no_action', null);
       case 'permission_resolution':

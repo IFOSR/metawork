@@ -11,6 +11,12 @@ export type PlanningAction =
   | 'authorization_resolution'
   | 'no_action';
 
+export type NoActionCategory =
+  | 'social_or_greeting'
+  | 'preference_or_context_ack'
+  | 'metawork_meta_help'
+  | 'explicit_no_work';
+
 // Planning vocabulary shared across the PlanningAgent path. These string unions
 // used to live in the retired core/intent-orchestrator module; they now have
 // their home here on the live planning path.
@@ -42,6 +48,12 @@ export interface PlanningAgentPlan {
   confidence: number;
   reason: string;
   clarificationQuestion: string | null;
+  /**
+   * Closed category required when `action === 'no_action'` and null otherwise.
+   * Deliberately omits broad buckets (e.g. general Q&A / other) so domain
+   * questions and methodology/analysis requests stay on `plan_work_graph`.
+   */
+  noActionCategory?: NoActionCategory | null;
   task: {
     publicProjectDirectory?: string | null;
     startServiceAfterPublish?: boolean | null;

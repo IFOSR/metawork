@@ -102,6 +102,13 @@ describe('manager pi extension', () => {
       expect(result.systemPrompt).toContain('task.startServiceAfterPublish=true');
       expect(result.systemPrompt).toContain('Never ask the Executor to daemonize');
       expect(result.systemPrompt).toContain('service_stop only for an instance MetaWork manages');
+      // Closed no_action boundary: substantive domain/methodology questions route to plan_work_graph.
+      expect(result.systemPrompt).toContain('Default to plan_work_graph for ALL substantive requests');
+      expect(result.systemPrompt).toContain('social_or_greeting');
+      expect(result.systemPrompt).toContain('preference_or_context_ack');
+      expect(result.systemPrompt).toContain('metawork_meta_help');
+      expect(result.systemPrompt).toContain('explicit_no_work');
+      expect(result.systemPrompt).toContain('noActionCategory');
       expect(typeof result.systemPrompt).toBe('string');
       expect(activeTools[0]).toEqual(['read', 'ls', 'grep', 'find', 'submit_manager_proposal']);
     } finally {

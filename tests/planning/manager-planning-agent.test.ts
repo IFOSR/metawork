@@ -52,13 +52,14 @@ afterEach(async () => {
   for (const agent of agents.splice(0)) await agent.close();
 });
 
-function agent(mode: string, beforeCalls: string[] = []) {
+function agent(mode: string, beforeCalls: string[] = [], diagnostics: string[] = []) {
   const created = new ManagerPlanningAgent({
     command: process.execPath,
     args: [fixture],
     env: { ...process.env, FAKE_RPC_MODE: mode },
     cwd: process.cwd(),
     turnTimeoutMs: 5_000,
+    onDiagnostic: line => { diagnostics.push(line); },
     resolveScope: () => ({
       workspaceRoot: process.cwd(),
       permissionProfileRef: 'engineering',
@@ -176,13 +177,15 @@ describe('manager planning agent', () => {
     expect(rejected.calls.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('submits the validated plan through the existing submitter', async () => {
-    const scripted = submitter([accepted]);
-    const result = await agent('valid-plan').submit(context(), scripted.submitter);
+  it('submits the validated plan through the existing submitter and logs no_action diagnostics', async () => {
+    const diagnostics: string[] = [];
+    const scripted = submitter([{ ...accepted, noActionCategory: 'social_or_greeting' }]);
+    const result = await agent('valid-plan', [], diagnostics).submit(context(), scripted.submitter);
     expect(result.status).toBe('accepted');
     expect(result).toMatchObject({ outcome: 'no_action', displayText: '你好' });
     expect(scripted.calls).toHaveLength(1);
-    expect(scripted.calls[0]).toMatchObject({ action: 'no_action' });
+    expect(scripted.calls[0]).toMatchObject({ action: 'no_action', noActionCategory: 'social_or_greeting' });
+    expect(diagnostics.some(line => line.includes('no_action accepted category=social_or_greeting'))).toBe(true);
   });
 
   it('plans deliverable work as a Conversation Git worktree write, never as a capability question', async () => {

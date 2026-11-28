@@ -1250,6 +1250,7 @@ export class ConversationSession {
       submissionId: eventId,
       planId: plan.id,
       outcome: plannerAdmissionOutcome(applied.status),
+      ...(admission.status === 'no_action' ? { noActionCategory: admission.category } : {}),
       displayText: plannerAdmissionDisplayText(applied, admission, this.output.at(-1)),
       taskId,
       kernel: {
@@ -2033,6 +2034,7 @@ export class ConversationSession {
         details: {
           planId: result.planId,
           outcome: result.outcome,
+          ...(result.noActionCategory ? { noActionCategory: result.noActionCategory } : {}),
           taskId: result.taskId,
           kernelAction: result.kernel?.action ?? null,
           decisionId: result.kernel?.decisionId ?? null,

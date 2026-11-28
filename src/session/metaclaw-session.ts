@@ -980,6 +980,7 @@ export class MetaclawSession {
         planId: plan.id,
         submissionId: submission.submissionId,
         action: plan.action,
+        ...(plan.noActionCategory ? { noActionCategory: plan.noActionCategory } : {}),
         schemaVersion: plan.schemaVersion,
       },
       eventKey: submission.submissionId,
@@ -1602,6 +1603,7 @@ export class MetaclawSession {
       submissionId,
       planId: plan.id,
       outcome,
+      ...(plan.noActionCategory ? { noActionCategory: plan.noActionCategory } : {}),
       displayText,
       taskId: applied.taskId ?? plan.task.taskId,
       kernel: {

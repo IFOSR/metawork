@@ -33,13 +33,22 @@ function withoutRetiredWorkspaceIntentFields(value: unknown): unknown {
   return { ...plan, workspaceIntent: normalized };
 }
 
+function normalizeNoActionCategoryForValidation(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+  const plan = value as Record<string, unknown>;
+  if (plan.noActionCategory !== undefined || plan.action === 'no_action') return value;
+  return { ...plan, noActionCategory: null };
+}
+
 export function validatePlanningAgentPlan(
   value: unknown,
   configuration: PlannerConfigurationView,
   pendingAuthorizationRequest: { requestId: string; taskId: string } | null = null,
   replan?: PlanningContext['replan'],
 ): PlanningAgentPlanValidationResult {
-  const parsed = PlanningAgentPlanSchema.safeParse(withoutRetiredWorkspaceIntentFields(value));
+  const parsed = PlanningAgentPlanSchema.safeParse(
+    normalizeNoActionCategoryForValidation(withoutRetiredWorkspaceIntentFields(value)),
+  );
   if (!parsed.success) {
     return {
       valid: false,
@@ -186,6 +195,24 @@ function validateActionSemantics(plan: PlanningAgentPlan, errors: string[]): voi
   }
   if (plan.action === 'task_control' && plan.task.control === 'none') {
     errors.push('task_control requires a control kind');
+  }
+  if (plan.action === 'no_action') {
+    if (!plan.reason.trim()) {
+      errors.push('no_action requires a non-empty reason explaining why the turn belongs to noActionCategory');
+    }
+    if (
+      plan.task.binding !== 'none'
+      || plan.task.control !== 'none'
+      || plan.task.taskId !== null
+      || plan.task.title !== null
+      || plan.task.goal !== null
+    ) {
+      errors.push(
+        'no_action cannot carry task fields (binding/control must be none; taskId/title/goal must be null); '
+        + 'if the request asks for domain Q&A, methodology, analysis frameworks, research, writing, or deliverables, '
+        + 'switch to plan_work_graph (use workspaceIntent.operation read_only and deliveryKind report for pure analysis)',
+      );
+    }
   }
 }
 

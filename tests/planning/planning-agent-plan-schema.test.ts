@@ -13,6 +13,7 @@ function outputPlan() {
     confidence: 0.9,
     reason: 'work is required',
     clarificationQuestion: null,
+    noActionCategory: null,
     task: {
       binding: 'new',
       taskId: null,
@@ -239,6 +240,51 @@ describe('PlanningAgent plan schemas', () => {
     expect(PlanningAgentPlanSchema.safeParse({
       ...valid,
       action: 'direct_reply',
+    }).success).toBe(false);
+  });
+
+  it('requires a closed noActionCategory for no_action and forbids broad buckets', () => {
+    const baseNoAction = {
+      ...outputPlan(),
+      action: 'no_action' as const,
+      reason: 'greeting',
+      noActionCategory: 'social_or_greeting' as const,
+      task: {
+        binding: 'none' as const,
+        taskId: null,
+        control: 'none' as const,
+        scope: null,
+        title: null,
+        goal: null,
+        includeRecentConversationContext: false,
+        priority: null,
+      },
+      workspaceIntent: null,
+      workGraph: null,
+    };
+
+    for (const category of [
+      'social_or_greeting',
+      'preference_or_context_ack',
+      'metawork_meta_help',
+      'explicit_no_work',
+    ] as const) {
+      expect(PlanningAgentPlanSchema.safeParse({
+        ...baseNoAction,
+        noActionCategory: category,
+      }).success).toBe(true);
+    }
+
+    for (const invalid of [null, undefined, 'general_qa', 'other', 'methodology']) {
+      expect(PlanningAgentPlanSchema.safeParse({
+        ...baseNoAction,
+        noActionCategory: invalid,
+      }).success).toBe(false);
+    }
+
+    expect(PlanningAgentPlanSchema.safeParse({
+      ...outputPlan(),
+      noActionCategory: 'social_or_greeting',
     }).success).toBe(false);
   });
 });

@@ -699,8 +699,13 @@ processing capability remain separate contracts.
 Semantic RPC does not expose Web reconnaissance tools. `direct_reply` was removed
 from the plan contract (2026-11-10) with no compatibility path: every semantic
 proposal is `clarification`, `task_control`, `plan_work_graph`,
-`authorization_resolution` or `no_action`, so work-like requests must be routed
-to an Executor through `plan_work_graph`. Real-time/source-dependent facts,
+`authorization_resolution` or `no_action`, so substantive requests (including
+domain Q&A, methodology/analytical frameworks, research, writing and
+deliverables) must be routed to an Executor through `plan_work_graph`. Every
+`no_action` proposal must declare a closed `noActionCategory`
+(`social_or_greeting`, `preference_or_context_ack`, `metawork_meta_help`, or
+`explicit_no_work`), with no broad Q&A or `other` bucket, and admission records
+the category and reason durably. Real-time/source-dependent facts,
 supplied URLs and public research requests are routed to an AgentClass covering
 `current-web-research`; the Executor performs final Web retrieval and receives
 the bounded current user input through `contextRefs`. Shell execution,

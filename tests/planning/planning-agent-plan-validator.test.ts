@@ -165,4 +165,47 @@ describe('validatePlanningAgentPlan schema 9', () => {
     expect(validatePlanningAgentPlan(candidate, configuration).errors)
       .toEqual([expect.stringContaining('must declare workspaceEffect')]);
   });
+
+  it('enforces closed noActionCategory and empty task fields on no_action plans', () => {
+    const validNoAction: PlanningAgentPlan = {
+      id: 'plan-no-action',
+      schemaVersion: 9,
+      action: 'no_action',
+      confidence: 0.95,
+      reason: 'User greeted MetaWork.',
+      clarificationQuestion: null,
+      noActionCategory: 'social_or_greeting',
+      task: {
+        binding: 'none',
+        taskId: null,
+        control: 'none',
+        scope: null,
+        title: null,
+        goal: null,
+        includeRecentConversationContext: false,
+        priority: null,
+      },
+      risk: { level: 'low', requiresConfirmation: false, reasons: [] },
+      authorizationResolution: null,
+      workspaceIntent: null,
+      workGraph: null,
+      source: 'anyfusion-planner',
+    };
+    expect(validatePlanningAgentPlan(validNoAction, configuration)).toEqual({ valid: true, errors: [] });
+
+    const missingCategory = { ...validNoAction, noActionCategory: null };
+    expect(validatePlanningAgentPlan(missingCategory, configuration).errors.join('\n'))
+      .toContain('no_action requires a closed noActionCategory');
+
+    const withTaskGoal = {
+      ...validNoAction,
+      task: { ...validNoAction.task, binding: 'new' as const, title: 'Futures framework', goal: 'Analyze futures' },
+    };
+    expect(validatePlanningAgentPlan(withTaskGoal, configuration).errors.join('\n'))
+      .toContain('switch to plan_work_graph');
+
+    const emptyReason = { ...validNoAction, reason: '   ' };
+    expect(validatePlanningAgentPlan(emptyReason, configuration).errors.join('\n'))
+      .toContain('no_action requires a non-empty reason');
+  });
 });
