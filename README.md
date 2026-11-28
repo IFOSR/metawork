@@ -13,7 +13,7 @@ through one owned control path (Manager proposal → admission → Router → Ex
 certification → delivery), and keeps the result, its receipts and its recovery facts
 across restarts instead of ending at a chat reply.
 
-[Install](#install) · [Quick start](#quick-start) · [What's new in 0.1.31](#whats-new-in-0131) ·
+[Install](#install) · [Quick start](#quick-start) · [What's new in 0.1.32](#whats-new-in-0132) ·
 [Architecture](#architecture) · [Upgrading](#upgrading-from-the-previous-architecture) ·
 [Usage](#usage) · [License](#license) · [中文](README.zh-CN.md)
 
@@ -21,13 +21,13 @@ across restarts instead of ending at a chat reply.
 
 ## Install
 
-**Current release: v0.1.31 (internal), one build for every asset —
-`0.1.31-build-3619af8`, revision `3619af8`.** Download from
+**Current release: v0.1.32 (internal), one build for every asset —
+`0.1.32-build-78fbd2c`, revision `78fbd2c`.** Download from
 [the latest release](https://github.com/IFOSR/metawork/releases/latest).
 
 | Platform | Addressed to | Download |
 | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | **Desktop app** (bundles Runtime, Web and Executor Pi) | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 345,572,953 bytes, SHA-256 `4711a4f79af2a62c8305a2eb86bc381b08e4f5a4a2967580a1a6695964fef54b` |
+| macOS Apple Silicon (`arm64`) | **Desktop app** (bundles Runtime, Web and Executor Pi) | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 365,142,566 bytes, SHA-256 `5dcbb47e18d59be784bdb104139cb003d542215b4b5685c8674e341783dfa611` |
 | macOS Apple Silicon (`arm64`) | **Server package**, used through the Web client | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-arm64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-arm64.json) |
 | macOS Intel (`x64`) | **Server package**, used through the Web client | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-x64.json) |
 | Linux / WSL2 (`x64`) | **Server package**, used through the Web client | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.linux-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.linux-x64.json) |
@@ -296,6 +296,16 @@ metawork provider list | add | edit | test | remove
 metawork model    list | add | edit | test | remove
 metawork executor list | add | edit | enable | disable | remove | test
 ```
+
+## What's new in 0.1.32
+
+0.1.32 introduces a closed `noActionCategory` contract (`social_or_greeting`,
+`preference_or_context_ack`, `metawork_meta_help`, `explicit_no_work`) on
+Manager `no_action` proposals so substantive domain Q&A, analytical frameworks,
+research and deliverables consistently route through `plan_work_graph` to
+authorized Executors, with auditable `no_action` persistence in SQLite. It also
+includes accepted-result delivery reconciliation and completion metadata
+normalization. See [the release notes](docs/releases/v0.1.32.md).
 
 ## What's new in 0.1.31
 

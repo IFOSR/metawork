@@ -12,7 +12,7 @@ MetaWork 把自然语言需求变成可持久化的 Task 与 Work Graph，只经
 （Manager 提议 → 准入 → Router 决策 → Executor 执行 → 验收 → 交付），结果、回执与
 恢复事实跨进程重启保留，而不是停留在一次聊天回复。
 
-[安装](#安装) · [快速开始](#快速开始) · [0.1.31 新增](#0131-新增) ·
+[安装](#安装) · [快速开始](#快速开始) · [0.1.32 新增](#0132-新增) ·
 [架构](#架构) · [从旧架构升级](#从旧架构升级) · [使用方式](#使用方式) ·
 [许可](#许可) · [English](README.md)
 
@@ -20,13 +20,13 @@ MetaWork 把自然语言需求变成可持久化的 Task 与 Work Graph，只经
 
 ## 安装
 
-**当前版本：v0.1.31（内部版），所有资产来自同一个构建
-`0.1.31-build-3619af8`（revision `3619af8`）。** 下载入口：
+**当前版本：v0.1.32（内部版），所有资产来自同一个构建
+`0.1.32-build-78fbd2c`（revision `78fbd2c`）。** 下载入口：
 [latest release](https://github.com/IFOSR/metawork/releases/latest)。
 
 | 平台 | 用途 | 下载 |
 | --- | --- | --- |
-| macOS Apple Silicon（`arm64`） | **桌面应用**（内含 Runtime、Web 与 Executor Pi） | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 345,572,953 字节，SHA-256 `4711a4f79af2a62c8305a2eb86bc381b08e4f5a4a2967580a1a6695964fef54b` |
+| macOS Apple Silicon（`arm64`） | **桌面应用**（内含 Runtime、Web 与 Executor Pi） | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 365,142,566 字节，SHA-256 `5dcbb47e18d59be784bdb104139cb003d542215b4b5685c8674e341783dfa611` |
 | macOS Apple Silicon（`arm64`） | **Server 包**，用 Web 客户端访问 | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-arm64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-arm64.json) |
 | macOS Intel（`x64`） | **Server 包**，用 Web 客户端访问 | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-x64.json) |
 | Linux / WSL2（`x64`） | **Server 包**，用 Web 客户端访问 | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.linux-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.linux-x64.json) |
@@ -259,6 +259,15 @@ metawork provider list | add | edit | test | remove
 metawork model    list | add | edit | test | remove
 metawork executor list | add | edit | enable | disable | remove | test
 ```
+
+## 0.1.32 新增
+
+0.1.32 在 Manager 的 `no_action` 提案中引入封闭 4 类 `noActionCategory` 契约
+（`social_or_greeting`、`preference_or_context_ack`、`metawork_meta_help`、
+`explicit_no_work`），取消宽泛问答出口，使领域问答、方法论/分析框架、研究和
+交付任务统一经 `plan_work_graph` 派发给 Executor，并在准入表中持久化 `no_action`
+分类与理由以便核查；同时包含接受结果后的交付状态修复与完成元数据规范化。完整说明见
+[发布说明](docs/releases/v0.1.32.md)。
 
 ## 0.1.31 新增
 
