@@ -9,6 +9,9 @@
 
 ## 现行架构与契约（本轮收敛）
 
+- [2026-11-29 v0.1.33 Release 与 DMG](plans/2026-11-29-v0.1.33-release.md)
+  —— Manager DAG 规划提速、能力手册瘦身、工作区顶层快照注入、唯一汇聚报告节点直出与完成汇总重试边界修复的 0.1.33 版本发布、签名资产核验与 Apple Silicon DMG 升级门禁。
+
 - [2026-11-28 v0.1.32 Release 与 DMG](plans/2026-11-28-v0.1.32-release.md)
   —— 封闭 `noActionCategory` 契约与实质性分析任务派发规范、接受结果后交付状态修复的 0.1.32 版本发布、签名资产核验与 Apple Silicon DMG 升级门禁。
 

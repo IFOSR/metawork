@@ -5,6 +5,25 @@ AnyFusion release entries remain unchanged for auditability.
 
 The project follows [Semantic Versioning](https://semver.org/) for public releases.
 
+## [0.1.33] - 2026-11-29
+
+- Reduce Manager DAG planning latency and context bloat: default Manager
+  `thinkingLevel` to `medium` (keeping Executors at `high`), compact
+  Planner-projected Executor capability manuals (dedupe responsibility, strip
+  verbose model review prose, bound tag lists), inject top-level Workspace
+  entries into planning turn prompts, and fix `METAWORK_MANAGER_WORKSPACE`
+  root resolution in the Manager extension.
+- Settle non-`no_action` Manager proposal turns immediately on `turn_end` to
+  eliminate redundant wrap-up LLM calls; normalize omitted mechanical keys
+  (`acceptance`/`requiredItems`) and nullable plan fields, lift sibling
+  `workspaceIntent`, and reject missing `workspaceIntent` inline to preserve
+  prompt cache.
+- Fix Task completion summary failure loops: allow Manager summary turns to
+  output direct Markdown without forcing JSON tool wrapping, deliver unique
+  terminal synthesis report subtasks directly without a redundant Manager
+  rewrite, and increment `apply_attempts` on repeated `complete_task` recovery
+  failures so retries stay bounded by `MAX_UNSAFE_APPLICATION_RETRIES`.
+
 ## [0.1.32] - 2026-11-28
 
 - Enforce a closed `noActionCategory` contract (`social_or_greeting`,
