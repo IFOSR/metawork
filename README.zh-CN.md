@@ -12,7 +12,7 @@ MetaWork 把自然语言需求变成可持久化的 Task 与 Work Graph，只经
 （Manager 提议 → 准入 → Router 决策 → Executor 执行 → 验收 → 交付），结果、回执与
 恢复事实跨进程重启保留，而不是停留在一次聊天回复。
 
-[安装](#安装) · [快速开始](#快速开始) · [0.1.32 新增](#0132-新增) ·
+[安装](#安装) · [快速开始](#快速开始) · [0.1.33 新增](#0133-新增) ·
 [架构](#架构) · [从旧架构升级](#从旧架构升级) · [使用方式](#使用方式) ·
 [许可](#许可) · [English](README.md)
 
@@ -20,13 +20,13 @@ MetaWork 把自然语言需求变成可持久化的 Task 与 Work Graph，只经
 
 ## 安装
 
-**当前版本：v0.1.32（内部版），所有资产来自同一个构建
-`0.1.32-build-78fbd2c`（revision `78fbd2c`）。** 下载入口：
+**当前版本：v0.1.33（内部版），所有资产来自同一个构建
+`0.1.33-build-2593412`（revision `2593412`）。** 下载入口：
 [latest release](https://github.com/IFOSR/metawork/releases/latest)。
 
 | 平台 | 用途 | 下载 |
 | --- | --- | --- |
-| macOS Apple Silicon（`arm64`） | **桌面应用**（内含 Runtime、Web 与 Executor Pi） | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 365,142,566 字节，SHA-256 `5dcbb47e18d59be784bdb104139cb003d542215b4b5685c8674e341783dfa611` |
+| macOS Apple Silicon（`arm64`） | **桌面应用**（内含 Runtime、Web 与 Executor Pi） | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 345,607,497 字节，SHA-256 `33d98403a224d47b5f4c5557c4bd55494a172b454c24b708cd0132ec06e4b3d7` |
 | macOS Apple Silicon（`arm64`） | **Server 包**，用 Web 客户端访问 | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-arm64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-arm64.json) |
 | macOS Intel（`x64`） | **Server 包**，用 Web 客户端访问 | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-x64.json) |
 | Linux / WSL2（`x64`） | **Server 包**，用 Web 客户端访问 | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.linux-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.linux-x64.json) |
@@ -259,6 +259,14 @@ metawork provider list | add | edit | test | remove
 metawork model    list | add | edit | test | remove
 metawork executor list | add | edit | enable | disable | remove | test
 ```
+
+## 0.1.33 新增
+
+0.1.33 大幅优化 Manager DAG 规划耗时并修复任务收尾汇总重试死循环：Manager 默认推理强度
+调整为 `medium`（Executor 保持 `high`），精简投喂给 Planner 的能力手册并预注入工作区顶层
+目录快照，非 `no_action` 提案在 `turn_end` 立即收敛、自动补齐缺失机械字段与可空字段，
+唯一终端汇聚报告节点直出免二次重写，Manager 汇总改为纯 Markdown 直出，并为 `complete_task`
+恢复重试补齐 `apply_attempts` 上限计数。完整说明见[发布说明](docs/releases/v0.1.33.md)。
 
 ## 0.1.32 新增
 

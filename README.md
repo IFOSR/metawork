@@ -13,7 +13,7 @@ through one owned control path (Manager proposal → admission → Router → Ex
 certification → delivery), and keeps the result, its receipts and its recovery facts
 across restarts instead of ending at a chat reply.
 
-[Install](#install) · [Quick start](#quick-start) · [What's new in 0.1.32](#whats-new-in-0132) ·
+[Install](#install) · [Quick start](#quick-start) · [What's new in 0.1.33](#whats-new-in-0133) ·
 [Architecture](#architecture) · [Upgrading](#upgrading-from-the-previous-architecture) ·
 [Usage](#usage) · [License](#license) · [中文](README.zh-CN.md)
 
@@ -21,13 +21,13 @@ across restarts instead of ending at a chat reply.
 
 ## Install
 
-**Current release: v0.1.32 (internal), one build for every asset —
-`0.1.32-build-78fbd2c`, revision `78fbd2c`.** Download from
+**Current release: v0.1.33 (internal), one build for every asset —
+`0.1.33-build-2593412`, revision `2593412`.** Download from
 [the latest release](https://github.com/IFOSR/metawork/releases/latest).
 
 | Platform | Addressed to | Download |
 | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | **Desktop app** (bundles Runtime, Web and Executor Pi) | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 365,142,566 bytes, SHA-256 `5dcbb47e18d59be784bdb104139cb003d542215b4b5685c8674e341783dfa611` |
+| macOS Apple Silicon (`arm64`) | **Desktop app** (bundles Runtime, Web and Executor Pi) | [MetaWork-darwin-arm64.dmg](https://github.com/IFOSR/metawork/releases/latest/download/MetaWork-darwin-arm64.dmg) — 345,607,497 bytes, SHA-256 `33d98403a224d47b5f4c5557c4bd55494a172b454c24b708cd0132ec06e4b3d7` |
 | macOS Apple Silicon (`arm64`) | **Server package**, used through the Web client | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-arm64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-arm64.json) |
 | macOS Intel (`x64`) | **Server package**, used through the Web client | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.darwin-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.darwin-x64.json) |
 | Linux / WSL2 (`x64`) | **Server package**, used through the Web client | [install.sh](https://github.com/IFOSR/metawork/releases/latest/download/install.sh) · [manifest.linux-x64.json](https://github.com/IFOSR/metawork/releases/latest/download/manifest.linux-x64.json) |
@@ -296,6 +296,17 @@ metawork provider list | add | edit | test | remove
 metawork model    list | add | edit | test | remove
 metawork executor list | add | edit | enable | disable | remove | test
 ```
+
+## What's new in 0.1.33
+
+0.1.33 significantly reduces Manager DAG planning latency and eliminates
+completion summary retry loops: defaults Manager `thinkingLevel` to `medium`,
+compacts Planner-projected Executor capability manuals and pre-injects top-level
+Workspace entries into planning turn prompts, settles non-`no_action` proposals
+immediately on `turn_end`, normalizes omitted mechanical keys/nullable fields,
+delivers unique terminal synthesis report subtasks directly, switches Manager
+summary turns to direct Markdown output, and bounds `complete_task` recovery
+retries. See [the release notes](docs/releases/v0.1.33.md).
 
 ## What's new in 0.1.32
 
