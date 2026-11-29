@@ -58,6 +58,81 @@ function normalizeNoActionCategory(
 
 const PLAN_SCHEMA_VERSION = 9;
 const PLANNER_SOURCE = 'anyfusion-planner';
+const WORK_GRAPH_KEY_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
+
+/**
+ * Generates deterministic, schema-compliant mechanical keys (`acc_1`, `item_1`, ...)
+ * when the Manager omits them. Semantic fields (description, requiredEvidence,
+ * dependencies) stay strictly validated; only omitted mechanical identifiers are
+ * defaulted so a missing key does not force a full process restart and cache miss.
+ */
+function normalizeMechanicalKeyList(
+  entries: unknown,
+  prefix: string,
+): unknown {
+  if (!Array.isArray(entries)) return entries;
+  let changed = false;
+  const used = new Set<string>();
+  for (const entry of entries) {
+    if (isRecord(entry) && typeof entry.key === 'string' && WORK_GRAPH_KEY_PATTERN.test(entry.key)) {
+      used.add(entry.key);
+    }
+  }
+  const next = entries.map((entry, index) => {
+    if (!isRecord(entry)) return entry;
+    const rawKey = entry.key;
+    if (rawKey !== undefined && rawKey !== null && (typeof rawKey !== 'string' || rawKey.trim().length > 0)) {
+      return entry;
+    }
+    let ordinal = index + 1;
+    let candidate = `${prefix}_${ordinal}`;
+    while (used.has(candidate)) {
+      ordinal += 1;
+      candidate = `${prefix}_${ordinal}`;
+    }
+    used.add(candidate);
+    changed = true;
+    return { ...entry, key: candidate };
+  });
+  return changed ? next : entries;
+}
+
+function normalizeWorkGraphMechanicalKeys(
+  workGraph: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!Array.isArray(workGraph.subtasks)) return workGraph;
+  let changed = false;
+  const subtasks = workGraph.subtasks.map(subtask => {
+    if (!isRecord(subtask)) return subtask;
+    const nextAcceptance = normalizeMechanicalKeyList(subtask.acceptance, 'acc');
+    let depsChanged = false;
+    const nextDependencies = Array.isArray(subtask.dependencies)
+      ? subtask.dependencies.map(dependency => {
+          if (!isRecord(dependency)) return dependency;
+          const nextRequiredItems = normalizeMechanicalKeyList(dependency.requiredItems, 'item');
+          if (nextRequiredItems === dependency.requiredItems) return dependency;
+          depsChanged = true;
+          return { ...dependency, requiredItems: nextRequiredItems };
+        })
+      : subtask.dependencies;
+    if (nextAcceptance === subtask.acceptance && !depsChanged) return subtask;
+    changed = true;
+    return {
+      ...subtask,
+      acceptance: nextAcceptance,
+      dependencies: nextDependencies,
+    };
+  });
+  return changed ? { ...workGraph, subtasks } : workGraph;
+}
+
+/** Nullable top-level fields may be omitted by providers despite the output schema. */
+function normalizeNullableAuthorization(
+  plan: Record<string, unknown>,
+): Record<string, unknown> {
+  if (plan.authorizationResolution !== undefined) return plan;
+  return { ...plan, authorizationResolution: null };
+}
 
 /** Fields the Runtime owns: the model must not be able to get them wrong. */
 function normalizeHostOwnedIdentity(
@@ -72,6 +147,51 @@ function normalizeHostOwnedIdentity(
   };
 }
 
+function normalizeTaskNullableFields(
+  plan: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!isRecord(plan.task)) return plan;
+  const task = plan.task;
+  const rawTaskId = task.taskId;
+  const needsTaskIdNull = rawTaskId === undefined
+    || (typeof rawTaskId === 'string' && rawTaskId.trim().length === 0);
+  const needsScopeNull = task.scope === undefined;
+  const needsTitleNull = task.title === undefined;
+  const needsGoalNull = task.goal === undefined;
+  if (!needsTaskIdNull && !needsScopeNull && !needsTitleNull && !needsGoalNull) {
+    return plan;
+  }
+  return {
+    ...plan,
+    task: {
+      ...task,
+      ...(needsTaskIdNull ? { taskId: null } : {}),
+      ...(needsScopeNull ? { scope: null } : {}),
+      ...(needsTitleNull ? { title: null } : {}),
+      ...(needsGoalNull ? { goal: null } : {}),
+    },
+  };
+}
+
+/**
+ * Providers using `openai-responses` may serialize `workspaceIntent` as a sibling
+ * of `proposal` or drop `targetWorkspaceId: null` on an otherwise valid intent.
+ * Lift/fill only that nullable field without inventing a missing `workspaceIntent`.
+ */
+function normalizeWorkspaceIntentNullableFields(
+  plan: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!isRecord(plan.workspaceIntent)) return plan;
+  if (plan.workspaceIntent.targetWorkspaceId !== undefined) return plan;
+  return {
+    ...plan,
+    workspaceIntent: {
+      ...plan.workspaceIntent,
+      targetWorkspaceId: null,
+    },
+  };
+}
+
 export function normalizePlanningAgentPlanInput(
   value: unknown,
   options: { configurationRevision?: string | null; id?: string } = {},
@@ -82,15 +202,17 @@ export function normalizePlanningAgentPlanInput(
     : undefined;
   if (!isRecord(value)) return value;
   const hostOwned = normalizeHostOwnedIdentity(value, options);
-  const taskId = isRecord(hostOwned.task) ? hostOwned.task.taskId : undefined;
-  const normalized = typeof taskId === 'string' && taskId.trim().length === 0
-    ? { ...hostOwned, task: { ...(hostOwned.task as Record<string, unknown>), taskId: null } }
-    : hostOwned;
+  const normalized = normalizeTaskNullableFields(hostOwned);
   const withNullableClarification = normalizeNullableClarification(normalized);
   const withNoActionCategory = normalizeNoActionCategory(withNullableClarification);
-  const withPriority = normalizeSchedulingPriority(withNoActionCategory);
-  if (!revision || !isRecord(withPriority.workGraph)) return withPriority;
-  const workGraph = withPriority.workGraph;
-  if (workGraph.configurationRevision === revision) return withPriority;
-  return { ...withPriority, workGraph: { ...workGraph, configurationRevision: revision } };
+  const withNullableAuthorization = normalizeNullableAuthorization(withNoActionCategory);
+  const withWorkspaceIntent = normalizeWorkspaceIntentNullableFields(withNullableAuthorization);
+  const withPriority = normalizeSchedulingPriority(withWorkspaceIntent);
+  if (!isRecord(withPriority.workGraph)) return withPriority;
+  const withKeys = normalizeWorkGraphMechanicalKeys(withPriority.workGraph);
+  const nextWorkGraph = revision && withKeys.configurationRevision !== revision
+    ? { ...withKeys, configurationRevision: revision }
+    : withKeys;
+  if (nextWorkGraph === withPriority.workGraph) return withPriority;
+  return { ...withPriority, workGraph: nextWorkGraph };
 }

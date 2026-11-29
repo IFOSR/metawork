@@ -5,6 +5,44 @@ import type { ResultObjectRepo } from '../storage/result-object-repo.js';
 import { resolveSafeResult } from '../task/safe-result-identity.js';
 import { redactSensitiveText } from '../utils/redact-sensitive-text.js';
 
+/**
+ * When a full multi-subtask DAG converges into one unique terminal report node
+ * (every other completed subtask is a direct or transitive upstream dependency
+ * of that sink), the sink's certified report already synthesizes all upstream
+ * handoffs and can be delivered directly without an extra Manager rewrite turn.
+ */
+export function selectUniqueSynthesisSource<T extends { subtask: Subtask }>(
+  sources: readonly T[],
+  completionKind: 'full' | 'partial_accepted' = 'full',
+): T | null {
+  if (completionKind !== 'full' || sources.length <= 1) return null;
+  const byId = new Map(sources.map(source => [source.subtask.id, source]));
+  const dependedOn = new Set<string>();
+  for (const source of sources) {
+    for (const dep of source.subtask.dependencies ?? []) {
+      if (byId.has(dep.fromSubtaskId)) dependedOn.add(dep.fromSubtaskId);
+    }
+  }
+  const sinks = sources.filter(source => !dependedOn.has(source.subtask.id));
+  if (sinks.length !== 1) return null;
+  const sink = sinks[0]!;
+  if (sink.subtask.deliveryKind !== 'report') return null;
+  // Verify every other completed node is reachable upstream from the sink.
+  const reachable = new Set<string>([sink.subtask.id]);
+  const queue: string[] = [sink.subtask.id];
+  while (queue.length > 0) {
+    const current = byId.get(queue.pop()!);
+    if (!current) continue;
+    for (const dep of current.subtask.dependencies ?? []) {
+      if (byId.has(dep.fromSubtaskId) && !reachable.has(dep.fromSubtaskId)) {
+        reachable.add(dep.fromSubtaskId);
+        queue.push(dep.fromSubtaskId);
+      }
+    }
+  }
+  return reachable.size === sources.length ? sink : null;
+}
+
 /** A Workspace completion must cross the same durable result boundary as an Attempt. */
 export function workspaceCompletionResult(input: {
   accountId: string;
@@ -17,18 +55,24 @@ export function workspaceCompletionResult(input: {
   summary?: string;
   serviceStatus?: string;
   acceptedAttemptIds?: ReadonlySet<string>;
+  completionKind?: 'full' | 'partial_accepted';
 }): ConversationResultDelivery | null {
   const sources = workspaceCompletionSources(input);
-  if (!sources || (sources.length > 1 && !input.summary?.trim())) return null;
-  const last = sources.at(-1)!;
+  if (!sources) return null;
+  const uniqueSynthesis = selectUniqueSynthesisSource(sources, input.completionKind ?? 'full');
+  if (sources.length > 1 && !uniqueSynthesis && !input.summary?.trim()) return null;
+  const primary = uniqueSynthesis ?? sources.at(-1)!;
+  const body = sources.length === 1
+    ? sources[0]!.content
+    : input.summary?.trim() || uniqueSynthesis!.content;
   const content = redactSensitiveText(['任务已完成。',
     ...(input.serviceStatus ? [input.serviceStatus, '执行阶段记录：'] : []),
-    sources.length === 1 ? sources[0]!.content : input.summary!.trim(),
+    body,
   ].join('\n\n'));
   const object = input.results.putObject({
     resultId: input.resultId, accountId: input.accountId, taskId: input.taskId,
-    generationId: input.generationId, sourceSubtaskId: last.subtask.id,
-    attemptId: last.safe.resultOwnerAttemptId, kind: 'business_result',
+    generationId: input.generationId, sourceSubtaskId: primary.subtask.id,
+    attemptId: primary.safe.resultOwnerAttemptId, kind: 'business_result',
     mediaType: 'text/markdown', content, completeness: 'complete', retentionClass: 'task',
   });
   return { resultId: object.resultId, content, completeness: 'complete', certification: 'certified' };

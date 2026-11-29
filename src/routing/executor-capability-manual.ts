@@ -124,7 +124,9 @@ function renderManual(
     ...(agentClass.responsibility?.trim()
       ? [agentClass.responsibility.trim()]
       : renderMission(routingCapabilities, assertions, userTopics)),
-    ...(userProfile?.sourceText.trim() && assertions.length === 0
+    ...(userProfile?.sourceText.trim()
+      && assertions.length === 0
+      && userProfile.sourceText.trim() !== (agentClass.responsibility?.trim() ?? '')
       ? [`- 用户定义：${userProfile.sourceText.trim()}`]
       : []),
     '',

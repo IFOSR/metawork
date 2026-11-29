@@ -98,7 +98,12 @@ describe('manager provider configuration', () => {
     });
     expect(models.providers.beta.api).toBe('anthropic-messages');
     const settings = JSON.parse(readFileSync(written.settingsPath, 'utf8'));
-    expect(settings).toMatchObject({ defaultProvider: 'alpha', defaultModel: 'alpha-1', quietStartup: true });
+    expect(settings).toMatchObject({
+      defaultProvider: 'alpha',
+      defaultModel: 'alpha-1',
+      quietStartup: true,
+      defaultThinkingLevel: 'medium',
+    });
     expect(written.modelCount).toBe(2);
     // Provider keys are credentials: the rendered files stay owner-only.
     expect(statSync(written.modelsPath).mode & 0o077).toBe(0);

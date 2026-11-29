@@ -551,6 +551,26 @@ describe('Executor capability manuals', () => {
     expect(disabled.markdown).toContain('当前没有可用模型。');
   });
 
+  it('does not repeat identical responsibility text as a second user-defined block', () => {
+    const shared = '核心职责：承接研究分析任务。';
+    const result = buildExecutorCapabilityManual({
+      agentClassRef: 'pi-research',
+      agentClass: {
+        ...executor(
+          { mode: 'fixed', modelRef: 'engineering' },
+          { sourceText: shared, assertions: [] },
+        ),
+        responsibility: shared,
+      },
+      models: { engineering: model(['coding', 'tools']) },
+      providers: { openai: { enabled: true, region: 'international' } },
+      configurationRevision: 'revision-1',
+    });
+
+    expect(result.markdown.split(shared)).toHaveLength(2);
+    expect(result.markdown).not.toContain('- 用户定义：');
+  });
+
   it('keeps unnormalized user text in the coherent manual without a separate user section', () => {
     const result = buildExecutorCapabilityManual({
       agentClassRef: 'codex-engineering',

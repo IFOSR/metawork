@@ -244,6 +244,23 @@ describe('manager planning agent', () => {
     expect(answer).toBe('两个标记均存在，分别用于精确验收和发布验收。');
   });
 
+  it('accepts direct Markdown assistant text in summary mode without requiring a tool call', async () => {
+    const usage: unknown[] = [];
+    const answer = await agent('summary-direct-text').summarizeTask({
+      conversationId: 'conversation-1', taskId: 'task-1', workspaceRoot: process.cwd(),
+      userInput: '比较两个标记', configuration: context().configuration,
+      results: [{ title: 'first', content: 'MW-EXACT-20261111' }, { title: 'second', content: 'MW-FINAL-20261111' }],
+      onUsage: event => usage.push(event),
+    });
+    expect(answer).toContain('最终汇总');
+    expect(usage).toHaveLength(1);
+  });
+
+  it('settles immediately after non-no_action proposal submission without waiting for a redundant wrap-up LLM call', async () => {
+    const plan = await agent('work-graph-hang-after-proposal').plan(context({ userInput: '实现服务' }));
+    expect(plan).toMatchObject({ action: 'plan_work_graph' });
+  });
+
   it('fails an empty native no-action reply instead of completing with a blank answer', async () => {
     const scripted = submitter([accepted]);
     await expect(agent('empty-reply').submit(context(), scripted.submitter))

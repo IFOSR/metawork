@@ -200,4 +200,44 @@ describe('runtime-owned configuration revision', () => {
     }) as { task: { taskId: string | null } };
     expect(normalized.task.taskId).toBeNull();
   });
+
+  it('fills omitted mechanical keys on acceptance items and dependency requiredItems', () => {
+    const plan = currentSchemaPlan();
+    delete (plan as { authorizationResolution?: unknown }).authorizationResolution;
+    const first = plan.workGraph.subtasks[0]! as { acceptance: Array<Record<string, unknown>> };
+    const second = plan.workGraph.subtasks[1]! as {
+      acceptance: Array<Record<string, unknown>>;
+      dependencies: Array<{ requiredItems: Array<Record<string, unknown>> }>;
+    };
+    delete first.acceptance[0]!.key;
+    delete second.acceptance[0]!.key;
+    delete second.dependencies[0]!.requiredItems[0]!.key;
+
+    const normalized = normalizePlanningAgentPlanInput(plan, {
+      configurationRevision: DOTTED_REVISION,
+    });
+    const parsed = PlanningAgentPlanSchema.safeParse(normalized);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.authorizationResolution).toBeNull();
+      expect(parsed.data.workGraph?.subtasks[0]?.acceptance[0]?.key).toBe('acc_1');
+      expect(parsed.data.workGraph?.subtasks[1]?.acceptance[0]?.key).toBe('acc_1');
+      expect(parsed.data.workGraph?.subtasks[1]?.dependencies[0]?.requiredItems[0]?.key).toBe('item_1');
+    }
+  });
+
+  it('fills omitted nullable task fields and workspaceIntent.targetWorkspaceId without inventing workspaceIntent', () => {
+    const plan = currentSchemaPlan();
+    delete (plan.task as { taskId?: unknown }).taskId;
+    delete (plan.workspaceIntent as { targetWorkspaceId?: unknown }).targetWorkspaceId;
+    const normalized = normalizePlanningAgentPlanInput(plan, {
+      configurationRevision: DOTTED_REVISION,
+    });
+    const parsed = PlanningAgentPlanSchema.safeParse(normalized);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.task.taskId).toBeNull();
+      expect(parsed.data.workspaceIntent?.targetWorkspaceId).toBeNull();
+    }
+  });
 });

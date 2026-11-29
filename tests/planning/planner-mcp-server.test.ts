@@ -235,6 +235,69 @@ describe('PlannerDataReader', () => {
     } finally { db.close(); }
   });
 
+  it('compacts generated capability manuals by stripping verbose model prose and bounding tags', () => {
+    const generated = [
+      '---',
+      'name: metawork-executor-pi-research',
+      'kind: executor-capability-manual',
+      'schemaVersion: 1',
+      '---',
+      '',
+      '# Executor：pi-research',
+      '',
+      '## 核心定位',
+      '负责研究。',
+      '',
+      '## 模型配置',
+      '- `model-a`（model-a），策略角色：默认',
+      '  - 一段很长的模型公开评测简介文本',
+      '  - 优势：很长的优势列表',
+      '  - 局限：很长的局限列表',
+      '  - 优先任务类型：很长的优先任务列表',
+      '  - 应避免的任务类型：很长的避免任务列表',
+      '  - 工具调用：此能力由模型 `model-a` 提供。',
+      '  - 上下文上限：1048576',
+      '  - 推理等级：高；质量：未指定；延迟：未指定',
+      '',
+      '## 适合任务',
+      '- 重复的长文本',
+      '',
+      '## 不适合或应交接',
+      '- 重复的限制文本',
+      '',
+      '## 交付方式',
+      '- report',
+      '',
+      '## 路由说明',
+      '- 通用路由样板文本',
+      '',
+    ].join('\n');
+    const longTags = Array.from({ length: 10 }, (_, idx) => `标签${idx + 1}：${'长描述'.repeat(40)}`);
+    const { reader, db } = createHarness('sess-compact', 'conversation-compact', [{
+      agentClassRef: 'pi-research',
+      configurationRevision: 'revision-test',
+      sourceFingerprint: 'sha256:compact',
+      markdown: generated,
+      tags: { bestFit: longTags, avoid: ['重复的限制文本'] },
+    }]);
+    try {
+      const [manual] = reader.getPlanningContext().executorCapabilityManuals;
+      expect(manual?.markdown).toContain('## 核心定位');
+      expect(manual?.markdown).toContain('## 模型配置');
+      expect(manual?.markdown).toContain('工具调用：此能力由模型 `model-a` 提供');
+      expect(manual?.markdown).toContain('## 交付方式');
+      expect(manual?.markdown).not.toContain('kind: executor-capability-manual');
+      expect(manual?.markdown).not.toContain('一段很长的模型公开评测简介文本');
+      expect(manual?.markdown).not.toContain('很长的优势列表');
+      expect(manual?.markdown).not.toContain('## 适合任务');
+      expect(manual?.markdown).not.toContain('## 不适合或应交接');
+      expect(manual?.markdown).not.toContain('## 路由说明');
+      expect(manual?.tags.bestFit).toHaveLength(6);
+      expect(manual?.tags.bestFit[0]!.length).toBeLessThanOrEqual(80);
+      expect(manual?.tags.avoid).toEqual(['重复的限制文本']);
+    } finally { db.close(); }
+  });
+
   it('projects only safe metadata for the current Turn attachments', () => {
     const { reader } = createHarness(
       'sess-attachments',

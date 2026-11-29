@@ -142,7 +142,7 @@ export class ManagerPlanningAgent implements PlanningAgent {
       configurationRevision: input.configuration.revisionId,
       model: { providerRef: model.providerRef, modelRef: model.id,
         ...(model.modelId ? { modelId: model.modelId } : {}) },
-      tools: [MANAGER_PROPOSAL_TOOL],
+      tools: [],
     }, {
       ...(input.signal ? { signal: input.signal } : {}),
       onUsage: usage => input.onUsage?.(toHarnessUsageEvent(usage, context)),

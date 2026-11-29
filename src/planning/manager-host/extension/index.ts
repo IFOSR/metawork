@@ -60,16 +60,24 @@ export default function metaworkManager(pi: AnyApi) {
   } : loadPlanSchema();
   pi.registerTool({
     name: PROPOSAL_TOOL,
-    label: "提交计划",
+    label: summary ? '提交最终答复' : permission ? '提交权限裁决' : '提交计划',
     description:
-      summary ? 'Submit one complete answer to the original user request, based only on certified subtask results.'
-        : permission ? 'Submit the exact permission verdict. Call it exactly once, as the last action.'
+      summary ? 'Submit the final answer as { proposal: { answer: "..." } }, based only on certified subtask results.'
+        : permission ? 'Submit the exact permission verdict as { proposal: { verdict, reason, grantedScope? } }. Call it exactly once, as the last action.'
         : "Submit the complete Work Graph proposal for this turn. Call it exactly once, as the last action.",
-    promptSnippet: "submit_manager_proposal — submit the complete plan for this turn",
-    promptGuidelines: [
-      "Call submit_manager_proposal exactly once with the complete plan.",
-      "Do not edit files, run privileged commands, authorize work or publish changes.",
-    ],
+    promptSnippet: summary
+      ? 'submit_manager_proposal — submit { proposal: { answer: string } } with the final answer'
+      : permission
+        ? 'submit_manager_proposal — submit { proposal: { verdict, reason, grantedScope? } }'
+        : 'submit_manager_proposal — submit the complete plan for this turn',
+    promptGuidelines: summary
+      ? ['Optionally call submit_manager_proposal with { proposal: { answer } }, or reply directly with the complete Markdown answer.']
+      : permission
+        ? ['Call submit_manager_proposal exactly once with { proposal: { verdict, reason, grantedScope? } }.']
+        : [
+            'Call submit_manager_proposal exactly once with the complete plan.',
+            'Do not edit files, run privileged commands, authorize work or publish changes.',
+          ],
     // Shape-light on purpose: Pi must not be the semantic validator. A stricter
     // parameter schema turned one stray key (for example a model nesting `notes`
     // inside the plan) into a fatal tool-validation error that killed the whole
@@ -84,7 +92,7 @@ export default function metaworkManager(pi: AnyApi) {
       required: ["proposal"],
       additionalProperties: true,
     },
-    async execute(_toolCallId: string, params: { proposal?: unknown; notes?: string }) {
+    async execute(_toolCallId: string, params: { proposal?: unknown; notes?: string; [key: string]: unknown }) {
       if (params?.proposal === undefined || params.proposal === null) {
         return {
           isError: true,
@@ -92,11 +100,38 @@ export default function metaworkManager(pi: AnyApi) {
           details: {},
         };
       }
+      // Some providers occasionally place top-level plan keys like
+      // `workspaceIntent` as siblings of `proposal` inside the tool call args
+      // instead of nesting them under `proposal`. Preserve them inside `proposal`
+      // when missing there so the plan is not needlessly rejected.
+      let proposal = params.proposal;
+      if (typeof proposal === 'object' && !Array.isArray(proposal)) {
+        const record = proposal as Record<string, unknown>;
+        if (record.workspaceIntent === undefined && params.workspaceIntent !== undefined) {
+          proposal = { ...record, workspaceIntent: params.workspaceIntent };
+        }
+      }
+      // Light inline guard for planning proposals: catch missing `workspaceIntent`
+      // immediately inside the same ReAct turn (preserving prompt cache and
+      // avoiding a full Pi process restart).
+      if (!permission && !summary && typeof proposal === 'object' && !Array.isArray(proposal)) {
+        const record = proposal as Record<string, unknown>;
+        if (record.action === 'plan_work_graph' && (record.workspaceIntent === undefined || record.workspaceIntent === null)) {
+          return {
+            isError: true,
+            content: [{
+              type: 'text',
+              text: 'Missing required field proposal.workspaceIntent for action plan_work_graph. Include workspaceIntent: { targetWorkspaceId: null, targetPaths: [...], operation: "read_only"|"create_in_target"|"modify_existing"|"continue_existing_edit"|"run_in_target"|"ambiguous", confidence: 0..1, reason: "..." } inside proposal and call submit_manager_proposal again.',
+            }],
+            details: {},
+          };
+        }
+      }
       return {
         isError: false,
         content: [{ type: "text", text: "proposal recorded" }],
         details: {
-          proposal: params.proposal,
+          proposal,
           ...(typeof params.notes === "string" ? { notes: params.notes } : {}),
         },
       };
@@ -104,10 +139,16 @@ export default function metaworkManager(pi: AnyApi) {
   });
 
   pi.on("before_agent_start", async (event: any) => {
-    const root = typeof event?.cwd === "string" ? event.cwd : process.cwd();
+    const root = process.env.METAWORK_MANAGER_WORKSPACE?.trim()
+      || (typeof event?.cwd === "string" ? event.cwd : process.cwd());
     // Read-only by construction: the Manager may inspect the workspace it was
     // given, and it has exactly one output channel.
-    pi.setActiveTools?.(permission || summary ? [PROPOSAL_TOOL] : [...READ_ONLY_TOOLS, ...(contextEnabled ? [CONTEXT_TOOL] : []), PROPOSAL_TOOL]);
+    // Summary answers can be multi-thousand-word Markdown where wrapping the
+    // whole body in a JSON tool call frequently triggers unescaped-quote failures
+    // or plain-text responses. Keep zero active tools in summary mode so the
+    // model writes the final answer directly as assistant text (while the host
+    // still accepts submit_manager_proposal if a mock/legacy harness emits it).
+    pi.setActiveTools?.(summary ? [] : permission ? [PROPOSAL_TOOL] : [...READ_ONLY_TOOLS, ...(contextEnabled ? [CONTEXT_TOOL] : []), PROPOSAL_TOOL]);
     if (summary) return { systemPrompt: [
       '# MetaWork Manager final synthesis',
       'Produce one complete, concise answer to the original user request from the certified results supplied by MetaWork.',
@@ -115,7 +156,7 @@ export default function metaworkManager(pi: AnyApi) {
       'Reconcile overlaps or contradictions; name any uncertainty. Do not merely list or paste subtask outputs.',
       'Answer the original request directly. Honor its length limit; omit subtask transcripts and process narration.',
       'Never claim an unverified memory was saved or a file was published unless the supplied facts establish it.',
-      `Return {answer: string} through ${PROPOSAL_TOOL} exactly once. Do not perform any work.`,
+      'Output the final answer directly in Markdown as your assistant response. Do not call tools or perform any work.',
     ].join('\n') };
     if (permission) return { systemPrompt: [
       '# MetaWork Manager permission judgment',
@@ -202,6 +243,11 @@ export default function metaworkManager(pi: AnyApi) {
         "  states its own blockers, with its own reason, when it cannot execute something.",
         "- Decompose by independent work: one subtask per independent stream as parallel roots,",
         "  plus a synthesis/submission subtask that depends on them.",
+        "- Keep planning concise and fast: define clear subtask boundaries, deliverables, and",
+        "  acceptance criteria—do NOT draft the full solution or domain report inside your",
+        "  thinking or subtask goals (Executors produce the detailed content).",
+        "- The turn prompt already lists top-level workspace entries; only call ls/find/read/grep",
+        "  when the request depends on inspecting specific existing files or subdirectories.",
         "- Honor an explicit subtask count from the user. A final comparison and answer can share the last subtask.",
         "- On validation rejection, keep already valid fields and correct every listed path using the schema types.",
         "- Keep exactly one subtask only when the work is one atomic deliverable.",

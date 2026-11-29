@@ -854,7 +854,77 @@ function projectCapabilityManuals(
   return manuals
     .slice()
     .sort((left, right) => left.agentClassRef.localeCompare(right.agentClassRef))
-    .map(manual => ({ ...manual, truncated: false }));
+    .map(manual => compactCapabilityManualForPlanner(manual));
+}
+
+const MAX_PLANNER_TAGS_PER_GROUP = 6;
+const MAX_PLANNER_TAG_CHARS = 80;
+
+/**
+ * Compacts generated Executor capability manuals before handing them to the
+ * Planner over MCP:
+ * - Drops YAML frontmatter (duplicated in sibling fields)
+ * - Drops `## 适合任务` / `## 不适合或应交接` / `## 路由说明` boilerplate
+ * - Strips verbose multi-hundred-word per-model `routingNotes` prose inside
+ *   `## 模型配置` (model selection belongs to the downstream Router/Kernel;
+ *   the Planner only declares subtask `requiredCapabilities` and boundaries)
+ * - Bounds `tags.bestFit` / `tags.avoid` to concise summaries instead of
+ *   re-pasting dozens of 100-char model review sentences.
+ * Non-generated custom manuals pass through unchanged.
+ */
+function compactCapabilityManualForPlanner(
+  manual: PlannerExecutorCapabilityManual,
+): PlannerExecutorCapabilityManual & { truncated: boolean } {
+  const isGenerated = manual.markdown.includes('\nkind: executor-capability-manual\n');
+  if (!isGenerated) return { ...manual, truncated: false };
+  const withoutFrontmatter = manual.markdown.replace(/^---\n[\s\S]*?\n---\n+/u, '');
+  const sections = withoutFrontmatter.split(/\n(?=## )/u);
+  const kept: string[] = [];
+  for (const section of sections) {
+    if (
+      section.startsWith('## 适合任务\n')
+      || section.startsWith('## 不适合或应交接\n')
+      || section.startsWith('## 路由说明\n')
+    ) {
+      continue;
+    }
+    if (section.startsWith('## 模型配置\n')) {
+      const compactModelLines = section
+        .split('\n')
+        .filter(line => {
+          if (!line.startsWith('  - ')) return true;
+          // Keep compact factual attributes (capabilities, context limit, tiers,
+          // user-defined model contributions) and drop verbose prose essays.
+          return line.startsWith('  - 结构化输出：')
+            || line.startsWith('  - 工具调用：')
+            || line.startsWith('  - 视觉理解：')
+            || line.startsWith('  - 图片生成：')
+            || line.startsWith('  - 图片编辑：')
+            || line.startsWith('  - 上下文上限：')
+            || line.startsWith('  - 推理等级：')
+            || line.startsWith('  - 用户定义的模型贡献：');
+        });
+      kept.push(compactModelLines.join('\n'));
+      continue;
+    }
+    kept.push(section);
+  }
+  const compactTagList = (values: readonly string[] | undefined): string[] => (
+    (values ?? [])
+      .map(value => value.trim())
+      .filter(Boolean)
+      .slice(0, MAX_PLANNER_TAGS_PER_GROUP)
+      .map(value => truncateText(value, MAX_PLANNER_TAG_CHARS))
+  );
+  return {
+    ...manual,
+    markdown: `${kept.join('\n').trimEnd()}\n`,
+    tags: {
+      bestFit: compactTagList(manual.tags?.bestFit),
+      avoid: compactTagList(manual.tags?.avoid),
+    },
+    truncated: false,
+  };
 }
 
 function safeJson<T>(value: unknown, fallback: T): T {

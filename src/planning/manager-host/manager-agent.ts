@@ -9,7 +9,7 @@
  * The Manager cannot reach storage, the Kernel, the scheduler or publication:
  * this module only sends a prompt and reads records.
  */
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { MANAGER_DEFAULT_TURN_TIMEOUT_MS, ManagerHostError, type ManagerProposal, type ManagerTurnInput, type ManagerUsageEvent } from './protocol.js';
 import { PiRpcClient, type PiRpcEvent } from './rpc-client.js';
@@ -98,6 +98,8 @@ export class ManagerAgent {
     /** Provider/agent failure text from the last assistant message. */
     let assistantError: string | null = null;
     let settled = false;
+    let earlySettled = false;
+    let pendingEarlySettleTimer: ReturnType<typeof setTimeout> | null = null;
     let failure: ManagerHostError | null = null;
     let finalize: (() => void) | null = null;
     let cleanup: () => void = () => undefined;
@@ -106,6 +108,8 @@ export class ManagerAgent {
     let progressToolSequence = 0;
     let streamStartedForTurn = -1;
     const progressStartedAt = Date.now();
+    const isSummaryTurn = input.purpose === 'summary';
+    const isPermissionTurn = input.purpose === 'permission';
     const emitProgress = (payload: PlannerRunProgressPayload) => {
       if (!options.onProgress) return;
       try {
@@ -114,6 +118,38 @@ export class ManagerAgent {
       } catch {
         // Presentation telemetry can never fail or slow a planning turn.
       }
+    };
+    const commitEarlySettle = () => {
+      if (pendingEarlySettleTimer) {
+        clearTimeout(pendingEarlySettleTimer);
+        pendingEarlySettleTimer = null;
+      }
+      if (settled) return;
+      settled = true;
+      emitProgress({ kind: 'agent_completed' });
+      void client.command({ type: 'abort' }, { timeoutMs: 2_000 }).catch(() => undefined);
+      finalize?.();
+    };
+    const settleEarlyIfFinal = () => {
+      if (settled || earlySettled || proposalError || proposal === undefined) return;
+      // Planning `no_action` turns need the post-tool assistant reply text.
+      // Every other proposal (`plan_work_graph`, `clarification`, `task_control`,
+      // `authorization_resolution`, plus `permission` and `summary`) ignores any
+      // follow-up text after `submit_manager_proposal`; aborting the redundant
+      // wrap-up model round saves a full 25K+ token LLM call every turn.
+      if (!isSummaryTurn && !isPermissionTurn) {
+        const record = asRecord(proposal);
+        if (record?.action === 'no_action') return;
+      }
+      earlySettled = true;
+      if (usage.length > 0) {
+        commitEarlySettle();
+        return;
+      }
+      // If a fixture emits `turn_end` before the matching `message_end` in a
+      // later stdout chunk, wait briefly for that usage record before settling.
+      pendingEarlySettleTimer = setTimeout(commitEarlySettle, 50);
+      pendingEarlySettleTimer.unref();
     };
 
     const done = new Promise<void>((resolvePromise, rejectPromise) => {
@@ -160,24 +196,36 @@ export class ManagerAgent {
               const reported = collectAssistantFailure(event);
               if (reported) assistantError = reported;
               const message = asRecord(event.message);
-              if (proposal !== undefined && message?.role === 'assistant' && message.stopReason === 'stop') {
-                assistantReply = extractText(message);
+              if (message?.role === 'assistant' && message.stopReason === 'stop') {
+                const text = extractText(message);
+                if (proposal !== undefined || (isSummaryTurn && text)) {
+                  assistantReply = text;
+                }
               }
               const count = usage.length;
               collectUsage(event, usage, turnId);
               if (usage.length > count) {
                 try { options.onUsage?.(usage[usage.length - 1]!); }
                 catch (error) { cleanup(); rejectPromise(error); }
+                if (earlySettled && !settled) commitEarlySettle();
               }
             }
             break;
           case 'turn_end':
             collectProposal(event, value => {
               if (proposal !== undefined) proposalError = 'manager turn submitted multiple proposals';
-              else proposal = value;
+              else {
+                proposal = value;
+                // A subsequent valid proposal in the same ReAct turn supersedes
+                // an earlier recoverable inline tool validation error (e.g.
+                // missing workspaceIntent returned as tool feedback).
+                proposalError = null;
+              }
             }, message => { proposalError = message; });
+            settleEarlyIfFinal();
             break;
           case 'agent_settled':
+            if (settled) break;
             emitProgress({ kind: 'agent_completed' });
             settled = true;
             finalize?.();
@@ -212,6 +260,10 @@ export class ManagerAgent {
         detach();
         detachFailure();
         clearTimeout(timer);
+        if (pendingEarlySettleTimer) {
+          clearTimeout(pendingEarlySettleTimer);
+          pendingEarlySettleTimer = null;
+        }
         options.signal?.removeEventListener('abort', onAbort);
       };
       if (options.signal?.aborted) onAbort();
@@ -242,6 +294,9 @@ export class ManagerAgent {
       if (failure) throw failure;
       if (proposalError) {
         throw new ManagerHostError('manager_invalid_output', proposalError);
+      }
+      if (settled && proposal === undefined && isSummaryTurn && assistantReply.trim()) {
+        proposal = { answer: assistantReply.trim() };
       }
       if (!settled || proposal === undefined) {
         // A silent failure is undebuggable: Pi/diagnostics carry the provider
@@ -339,12 +394,16 @@ export class ManagerAgent {
 
 /** The Runtime owns context rendering; the Manager never queries storage. */
 export function renderTurnPrompt(input: ManagerTurnInput): string {
+  const workspacePreview = input.purpose === 'permission' || input.purpose === 'summary'
+    ? null
+    : snapshotTopLevelWorkspaceEntries(input.workspace.root);
   const sections = [
     `# MetaWork Manager turn`,
     `conversation: ${input.conversationId}`,
     ...(input.taskId ? [`task: ${input.taskId}`] : []),
     ...(input.generationId ? [`generation: ${input.generationId}`] : []),
     `workspace: ${input.workspace.root}`,
+    ...(workspacePreview !== null ? [`workspace top-level entries: ${workspacePreview}`] : []),
     // One positive, execution-side fact. The Manager's own tool surface stays
     // read-only in its extension, but that is never a Workspace property: the
     // Executor writes in the Conversation Git worktree and the Runtime merges
@@ -366,12 +425,40 @@ export function renderTurnPrompt(input: ManagerTurnInput): string {
   }
   sections.push(
     '',
-    'Finish by calling ' + MANAGER_PROPOSAL_TOOL + ' exactly once with the complete '
-      + (input.purpose === 'permission' ? 'permission verdict.'
-        : input.purpose === 'summary' ? 'final answer.' : 'plan.'),
+    ...(input.purpose === 'summary'
+      ? ['Write the complete final answer directly in Markdown. Do not call tools or perform any work.']
+      : [
+          'Finish by calling ' + MANAGER_PROPOSAL_TOOL + ' exactly once with the complete '
+            + (input.purpose === 'permission' ? 'permission verdict.' : 'plan.'),
+        ]),
     'Never edit files, run privileged commands, authorize work or publish changes.',
   );
   return sections.join('\n');
+}
+
+const WORKSPACE_TOP_LEVEL_PREVIEW_LIMIT = 30;
+
+/**
+ * Cheap non-recursive top-level snapshot of the bound Workspace so the Manager
+ * immediately sees whether existing projects/files are present without spending
+ * an extra LLM round-trip just to run `ls`. Deeper inspection via `read`/`find`/
+ * `grep` remains available whenever a task actually references repository files.
+ */
+function snapshotTopLevelWorkspaceEntries(workspaceRoot: string): string | null {
+  try {
+    const entries = readdirSync(workspaceRoot, { withFileTypes: true })
+      .filter(entry => !entry.name.startsWith('.') && entry.name !== 'node_modules')
+      .map(entry => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    if (entries.length === 0) return '(empty)';
+    const shown = entries.slice(0, WORKSPACE_TOP_LEVEL_PREVIEW_LIMIT);
+    const suffix = entries.length > WORKSPACE_TOP_LEVEL_PREVIEW_LIMIT
+      ? `, ... (+${entries.length - WORKSPACE_TOP_LEVEL_PREVIEW_LIMIT} more)`
+      : '';
+    return `${shown.join(', ')}${suffix}`;
+  } catch {
+    return null;
+  }
 }
 
 /** Only the field names of a tool payload are telemetry; values never are. */

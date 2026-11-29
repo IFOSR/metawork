@@ -146,10 +146,12 @@ describe('manager agent turn', () => {
       .rejects.toMatchObject({ code: 'manager_invalid_output' });
   });
 
-  it('renders only Runtime-provided context and forbids side effects', () => {
+  it('renders only Runtime-provided context, top-level workspace entries, and forbids side effects', () => {
     const prompt = renderTurnPrompt(turn());
     expect(prompt).toContain('检查仓库结构');
     expect(prompt).toContain('用户：看一下 src 目录');
+    expect(prompt).toContain('workspace top-level entries:');
+    expect(prompt).toContain('package.json');
     expect(prompt).toContain(MANAGER_PROPOSAL_TOOL);
     expect(prompt).toContain('Never edit files');
     expect(prompt).not.toContain('secret');

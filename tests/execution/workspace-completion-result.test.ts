@@ -177,6 +177,96 @@ describe('Workspace completion answer', () => {
     expect(recorded[0]!.content).not.toContain('第二个标记是 MW-FINAL。');
   });
 
+  it('delivers the unique terminal synthesis report directly without calling Manager summarizeCompletedTask', async () => {
+    const f = fixture();
+    f.db.prepare("INSERT INTO subtasks (id, task_id, title, goal, generation_id, required_capabilities_json, executor_bindings_json, created_at, updated_at) VALUES ('sub2', 'task', 'Tech arch', 'Arch', 'gen', '[]', '[]', 'now', 'now')").run();
+    f.db.prepare("INSERT INTO subtasks (id, task_id, title, goal, generation_id, required_capabilities_json, executor_bindings_json, created_at, updated_at) VALUES ('sub3', 'task', 'Final synthesis', 'Synthesize', 'gen', '[]', '[]', 'now', 'now')").run();
+    f.results.putObject({ resultId: 'safe2', accountId: 'local-default', taskId: 'task', generationId: 'gen',
+      sourceSubtaskId: 'sub2', attemptId: 'attempt2', kind: 'safe_projection', content: '架构方案草稿',
+      mediaType: 'text/markdown', completeness: 'complete', retentionClass: 'task' });
+    f.results.putObject({ resultId: 'safe3', accountId: 'local-default', taskId: 'task', generationId: 'gen',
+      sourceSubtaskId: 'sub3', attemptId: 'attempt3', kind: 'safe_projection', content: '完整整合后的最终蓝图方案。',
+      mediaType: 'text/markdown', completeness: 'complete', retentionClass: 'task' });
+    const receipt2 = { ...f.receipt, subtaskId: 'sub2', attemptId: 'attempt2',
+      parsing: { resultObjects: { safeProjectionId: 'safe2' } } };
+    const receipt3 = { ...f.receipt, subtaskId: 'sub3', attemptId: 'attempt3',
+      parsing: { resultObjects: { safeProjectionId: 'safe3' } } };
+    const receipts = { listByTask: () => [f.receipt, receipt2, receipt3],
+      findByAttemptId: (id: string) => [f.receipt, receipt2, receipt3].find(item => item.attemptId === id) ?? null };
+    const subtasks: Subtask[] = [
+      { ...f.subtasks[0]!, id: 'sub', deliveryKind: 'report', dependencies: [] },
+      { ...f.subtasks[0]!, id: 'sub2', title: 'Tech arch', deliveryKind: 'report', dependencies: [] },
+      {
+        ...f.subtasks[0]!,
+        id: 'sub3',
+        title: 'Final synthesis',
+        deliveryKind: 'report',
+        dependencies: [
+          { fromSubtaskId: 'sub', requiredItems: [{ key: 'a', type: 'text', description: 'a' }] },
+          { fromSubtaskId: 'sub2', requiredItems: [{ key: 'b', type: 'text', description: 'b' }] },
+        ],
+      },
+    ];
+    const summarized = vi.fn(async () => 'should not be called');
+    const recorded: ConversationResultDelivery[] = [];
+    const runtime = new ControlExecutionRuntime({
+      sessionId: 'conv', taskRuntimeService: { findTask: () => ({ id: 'task', accountId: 'local-default',
+        conversationId: 'conv', goal: 'Design stock app', status: 'succeeded' }) },
+      workGraphRevisionRepo: { findActive: () => ({ generationId: 'gen', revision: 1,
+        configurationRevision: 'revision', authorizedOperationId: 'decision' }), complete: vi.fn() },
+      conversationWorktrees: { repo: { binding: () => ({ workspaceId: 'ws' }) } },
+      resolveWorkspacePath: async () => '/tmp/workspace',
+      summarizeCompletedTask: summarized,
+      effectOutboxRepo: { find: () => ({ status: 'sent' }) },
+      subtaskRepo: { listByTask: () => subtasks }, attemptReceiptRepo: receipts,
+      resultObjectRepo: f.results, callbacks: { recordResultDelivery: value => recorded.push(value) },
+    } as never);
+    await runtime['finishDeliveredWorkspaceTask']('task', 'merge');
+    expect(summarized).not.toHaveBeenCalled();
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]!.content).toContain('完整整合后的最终蓝图方案。');
+    expect(recorded[0]!.content).not.toContain('架构方案草稿');
+  });
+
+  it('bounds completion recovery retries by incrementing applyAttempts on repeated failures', async () => {
+    const f = fixture();
+    const recovery = new TaskRecoveryItemRepo(f.db);
+    recovery.record({
+      operation: {
+        schemaVersion: 5, id: 'decision', eventId: 'event',
+        configurationRevision: 'config',
+        action: { type: 'complete_task', taskId: 'task' },
+        reason: 'all done',
+      },
+      taskId: 'task', subtaskId: null, attemptId: null,
+      errorSummary: 'first failure', createdAt: 'now',
+    });
+    recovery.resolveRecoveryItem('decision', 'retry', 'now');
+    const complete = vi.fn(async () => { throw new Error('summary failed again'); });
+    const runtime = new ControlExecutionRuntime({
+      taskRuntimeService: { findTask: () => ({ id: 'task', status: 'needs_action', goal: 'Compare' }) },
+      workGraphRevisionRepo: { findActive: () => ({ generationId: 'gen', revision: 1, configurationRevision: 'config' }) },
+      conversationWorktrees: { repo: { binding: () => ({ workspaceId: 'ws' }) } },
+      recoveryItems: recovery,
+      cancellationCoordinator: { completionBlockedReasons: () => [] },
+      subtaskRepo: { listByTask: () => [{ generationId: 'gen', status: 'done' }] },
+    } as never);
+    vi.spyOn(runtime as never, 'completeTask').mockImplementation(complete as never);
+
+    // Attempt 2 runs and fails -> increments applyAttempts to 3 (the budget ceiling).
+    expect(await runtime['recoverCompletedWorkspaceAnswer']('task')).toBe(false);
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(recovery.findRecoveryItem('decision')).toMatchObject({
+      status: 'retry_authorized',
+      applyAttempts: 3,
+      errorSummary: 'summary failed again',
+    });
+
+    // Next pass sees applyAttempts >= MAX_UNSAFE_APPLICATION_RETRIES and stops retrying.
+    expect(await runtime['recoverCompletedWorkspaceAnswer']('task')).toBe(false);
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
   it('replaces the original pending answer durably after asynchronous publication, including replay', async () => {
     const f = fixture();
     const task = { id: 'task', accountId: 'local-default', conversationId: 'conv', goal: 'Write file', status: 'succeeded' };

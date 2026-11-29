@@ -229,6 +229,21 @@ export class TaskRecoveryItemRepo {
     );
   }
 
+  /**
+   * Records a failed owner retry pass against an already `retry_authorized` item
+   * so `apply_attempts` advances toward `MAX_UNSAFE_APPLICATION_RETRIES` instead
+   * of looping forever on repeated failures (e.g. Manager summary failure).
+   */
+  recordRetryFailure(id: string, errorSummary: string | null, now: string): void {
+    this.db.prepare(`
+      UPDATE task_recovery_items
+      SET apply_attempts = apply_attempts + 1,
+          error_summary = COALESCE(?, error_summary),
+          updated_at = ?
+      WHERE id = ? AND status = 'retry_authorized'
+    `).run(errorSummary, now, id);
+  }
+
   markSettled(id: string, now: string): void {
     this.db.prepare(`
       UPDATE task_recovery_items SET status = 'assumed_applied', updated_at = ? WHERE id = ?

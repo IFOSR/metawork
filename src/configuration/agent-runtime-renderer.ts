@@ -209,13 +209,21 @@ export function buildSettingsJson(config: RuntimeRenderConfiguration, agentClass
   const defaultModelRef = resolveModelRef(config, agentClassId);
   const defaultModel = defaultModelRef ? config.models[defaultModelRef] : null;
   const defaultProviderRef = defaultModel?.providerRef ?? providers[0]?.[0] ?? '';
+  const agentClass = config.agentClasses[agentClassId];
+  // Manager (planner) coordinates decomposition, routing and synthesis rather than
+  // deep single-node implementation; high reasoning routinely spends 100s+ rehearsing
+  // the full solution before emitting a DAG. Keep Executors at high while defaulting
+  // the Manager to medium.
+  const defaultThinkingLevel = agentClass?.kind === 'planner' || agentClassId === 'planner'
+    ? 'medium'
+    : 'high';
   return {
     defaultProvider: defaultProviderRef,
     defaultModel: defaultModel?.modelId ?? '',
     quietStartup: true,
     defaultProjectTrust: 'always',
     enableSkillCommands: false,
-    defaultThinkingLevel: 'high',
+    defaultThinkingLevel,
     enabledModels: providers.flatMap(([ref]) =>
       enabledModelsFor(config, ref).map(([, model]) => `${ref}/${model.modelId}`),
     ),

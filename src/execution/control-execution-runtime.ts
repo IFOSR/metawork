@@ -2,7 +2,7 @@ import { parseApplicationSettlement } from '../control/control-application-settl
 import type { ControlDecider } from '../control/control-workflow.js';
 import { PlanProposalUnavailableError } from './plan-proposal-store.js';
 import { routerDefaultFallbackFacts, routerFailureFacts, routerUnavailableReasonLabel } from './router-failure.js';
-import { workspaceCompletionResult, workspaceCompletionSources } from './workspace-completion-result.js';
+import { selectUniqueSynthesisSource, workspaceCompletionResult, workspaceCompletionSources } from './workspace-completion-result.js';
 import { createHash } from 'node:crypto';
 import { TaskOperationKeys } from '../storage/task-state-change-repo.js';
 import { projectTaskView, type TaskView } from '../task/task-view.js';
@@ -2116,7 +2116,9 @@ export class ControlExecutionRuntime {
     if (!revision || !this.deps.conversationWorktrees?.repo.binding(taskId, revision.generationId)) return false;
     const recoveries = this.deps.recoveryItems.listByTask(taskId);
     const item = recoveries.find(candidate =>
-      candidate.status === 'retry_authorized' && candidate.decision.action.type === 'complete_task'
+      candidate.status === 'retry_authorized'
+      && (candidate.applyAttempts ?? 0) < MAX_UNSAFE_APPLICATION_RETRIES
+      && candidate.decision.action.type === 'complete_task'
       && candidate.decision.action.taskId === taskId
       && candidate.decision.configurationRevision === revision.configurationRevision);
     const redundant = recoveries.find(candidate => candidate.status === 'assumed_applied'
@@ -2141,10 +2143,19 @@ export class ControlExecutionRuntime {
       },
       });
     } catch (error) {
-      this.recordUncertainOperation({ taskId, subtaskId: null, attemptId: null, error,
-        operation: { schemaVersion: 5, id: decisionId, eventId: decisionId,
-          configurationRevision: revision.configurationRevision,
-          action: { type: 'complete_task', taskId }, reason: 'resume completion after dispatch settlement' } });
+      if (item) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.deps.recoveryItems.recordRetryFailure?.(
+          item.id,
+          message.replace(/[\r\n]+/gu, ' ').slice(0, 320),
+          new Date().toISOString(),
+        );
+      } else {
+        this.recordUncertainOperation({ taskId, subtaskId: null, attemptId: null, error,
+          operation: { schemaVersion: 5, id: decisionId, eventId: decisionId,
+            configurationRevision: revision.configurationRevision,
+            action: { type: 'complete_task', taskId }, reason: 'resume completion after dispatch settlement' } });
+      }
       return false;
     }
     return this.deps.taskRuntimeService.findTask(taskId)?.status === 'succeeded';
@@ -5814,8 +5825,9 @@ export class ControlExecutionRuntime {
           results: this.deps.resultObjectRepo, acceptedAttemptIds,
         });
         if (!sources) throw new Error('workspace_completion_missing_certified_results');
+        const uniqueSynthesis = selectUniqueSynthesisSource(sources, completionKind);
         let summary: string | undefined;
-        if (sources.length > 1) {
+        if (sources.length > 1 && !uniqueSynthesis) {
           const summarize = this.deps.summarizeCompletedTask;
           if (!summarize) throw new Error('manager_summary_unavailable');
           const workspaceRoot = input.request.workspacePath
@@ -5833,6 +5845,7 @@ export class ControlExecutionRuntime {
           accountId: task.accountId, taskId: task.id, generationId: graph.generationId,
           resultId, subtasks: input.subtasks, receipts: this.deps.attemptReceiptRepo,
           results: this.deps.resultObjectRepo, acceptedAttemptIds,
+          completionKind,
           ...(task.startServiceAfterPublish ? {
             serviceStatus: this.deps.managedLocalServices?.forTask(task.retryOfTaskId ?? task.id)
               .filter(record => isServiceReadyState(record.state))

@@ -45,6 +45,16 @@ describe('manager pi extension', () => {
       expect(await handlers.get('tool_call')!({ toolName: 'read_metawork_context' })).toMatchObject({ block: true });
     } finally { vi.unstubAllEnvs(); }
   });
+  it('keeps summary turns tool-free so long Markdown answers never fail JSON escaping', async () => {
+    vi.stubEnv('METAWORK_MANAGER_PURPOSE', 'summary');
+    try {
+      const { api, handlers, activeTools } = fakeApi();
+      metaworkManager(api);
+      const result = await handlers.get('before_agent_start')!({ cwd: '/tmp/ws', systemPrompt: 'base' }, {});
+      expect(activeTools[0]).toEqual([]);
+      expect(result.systemPrompt).toContain('Output the final answer directly in Markdown');
+    } finally { vi.unstubAllEnvs(); }
+  });
   it('rejects a missing configured schema instead of silently prompting with an empty contract', () => {
     const previous = process.env.METAWORK_MANAGER_PLAN_SCHEMA;
     process.env.METAWORK_MANAGER_PLAN_SCHEMA = '/missing-metawork-schema.json';
@@ -73,6 +83,23 @@ describe('manager pi extension', () => {
     expect(ok).toMatchObject({ isError: false, details: { proposal: { schemaVersion: 9 } } });
     const empty = await execute('call-2', {});
     expect(empty).toMatchObject({ isError: true });
+  });
+
+  it('lifts sibling workspaceIntent and rejects missing workspaceIntent inline during plan_work_graph', async () => {
+    const { api, tools } = fakeApi();
+    metaworkManager(api as any);
+    const execute = tools[0]!.execute as (id: string, params: any) => Promise<any>;
+    const missing = await execute('call-1', { proposal: { action: 'plan_work_graph' } });
+    expect(missing).toMatchObject({ isError: true });
+    expect(missing.content[0].text).toContain('proposal.workspaceIntent');
+    const lifted = await execute('call-2', {
+      proposal: { action: 'plan_work_graph' },
+      workspaceIntent: { targetWorkspaceId: null, targetPaths: [], operation: 'read_only', confidence: 0.9, reason: 'ok' },
+    });
+    expect(lifted).toMatchObject({
+      isError: false,
+      details: { proposal: { action: 'plan_work_graph', workspaceIntent: { operation: 'read_only' } } },
+    });
   });
 
   it('injects the Manager rules and restricts the active tools', async () => {

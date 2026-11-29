@@ -63,6 +63,46 @@ lines.on('line', line => {
     return;
   }
 
+  if (mode === 'summary-direct-text') {
+    write({
+      type: 'message_end',
+      message: {
+        role: 'assistant',
+        id: `call-${id}`,
+        provider: 'p',
+        model: 'm',
+        usage: { input: 20, output: 12 },
+        stopReason: 'stop',
+        content: [{ type: 'text', text: '# 最终汇总\n\n两个标记均已确认。' }],
+      },
+    });
+    write({ type: 'turn_end', message: {}, toolResults: [] });
+    write({ type: 'agent_settled', aborted: false });
+    return;
+  }
+  if (mode === 'work-graph-hang-after-proposal') {
+    // Emulates Pi starting an unnecessary follow-up LLM turn after
+    // `submit_manager_proposal` returns "proposal recorded". If the host fails
+    // to settle early on `turn_end`, this mode would hang until timeout.
+    write({
+      type: 'message_end',
+      message: {
+        role: 'assistant',
+        id: `call-${id}`,
+        provider: 'p',
+        model: 'm',
+        usage: { input: 100, output: 50 },
+        stopReason: 'toolUse',
+      },
+    });
+    write({
+      type: 'turn_end',
+      message: {},
+      toolResults: [{ toolName: 'submit_manager_proposal', isError: false, details: { proposal: writePlan() } }],
+    });
+    return;
+  }
+
   if (mode === 'valid-plan' || mode === 'write-plan' || mode === 'empty-reply' || mode === 'invalid-plan' || mode === 'valid-summary' || mode === 'summary-extra-fields') {
     const plan = mode === 'summary-extra-fields'
       ? { answer: '两个标记均存在，分别用于精确验收和发布验收。', confidence: 0.88, reason: '已核验' }
