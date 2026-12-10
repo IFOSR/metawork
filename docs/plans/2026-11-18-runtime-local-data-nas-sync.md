@@ -227,3 +227,19 @@ Pod（实例）
   随 `web/dist` 进实例镜像）同源修复——取消订单时收起对应二维码（否则它指向
   一张已作废的订单），轮询补 `closed`/`refunded` 分支（订单作废后二维码不再
   一直挂着）。该面板的二维码在独立 dialog，支付成功时已随 `payment` 置空关闭。
+- **0.1.27.17**（v0.1.33 基线，digest
+  `sha256:635137ae5600d2fb900af27c12e8f64f34e2b4a11dfbc895a949c3983735ee0b`，
+  源码 `6f3c7432`，构建机 `192.168.0.100`）：在**专用构建机**（192.168.0.100，
+  Ubuntu 22.04 + Docker）上从 `main` 的 v0.1.33 提交构建，随镜像带入
+  v0.1.32/v0.1.33 的规划修复——`noActionCategory` 闭合契约（`no_action` 必须
+  报备类别，分析/研究/写作一律派 Executor）与 Manager DAG 提速（thinkingLevel
+  medium、turn_end 立即结算、完成摘要重试封顶）。镜像内版本 `0.1.33`，
+  `dist/` 含 `noActionCategory` 契约；记忆引擎 `memory/tdai` 按锁定修订
+  `a3c2d86` 检出并应用 MetaWork 兼容补丁（`dist/gateway/server.js` 含
+  `ftsAvailable` FTS5 健康字段，137 个生产依赖）。
+  - 构建机上的两处**环境适配**（不入库）：① 容器内 apt 源 `mirrors.aliyun.com`
+    → `mirrors.ustc.edu.cn`（该机到 aliyun 实测仅 34KB/s，ustc 840KB/s；
+    换源后 apt 由 4 分半降到 29 秒）；② 记忆引擎准备在 node 容器内跑
+    `npm run prepare:memory-engine`（该机无全局 node）。
+  - 与 0.1.27.16 的差异仅来自 v0.1.32/v0.1.33 的规划批次；官方服务镜像
+    **不需要重建**——`official-server` COPY 的文件与已推送的 1.5.26 逐字节相同。
