@@ -536,7 +536,23 @@ bash <本目录>/extract.sh "<pdf 路径>"
 | 焦点测试 `tests/storage/schema-upgrade.test.ts`（新增 1 项 + 链式改造） | 全过 |
 | 回归对照（`tests/planning/` + `tests/storage/` + `tests/routing/`，TZ=UTC） | HEAD 基线 46 failed → 改动后 46 failed（**零新增失败**） |
 
-### 10.4 未完成 / 后续
+### 10.4 真机验证（192.168.0.100，镜像 `0.1.27.25-local`）
+
+| 项 | 结果 |
+| --- | --- |
+| 部署 | 镜像 `0.1.27.25-local`（源码 `c796332b`）；容器 `metawork-local` 运行中；回滚点 `metawork-local-prev-0.1.27.25-local`（0.1.27.24 镜像）保留 |
+| **schema 68→69 升级** | ✅ `schema_version=69`；`subtasks.required_skills_json` 已加；`idx_subtasks_task` 与三个 `observation_dirty_subtasks_*` 触发器完整保留（链式升级生效） |
+| **Planner 填了 requiredSkills** | ✅ 子任务 `required_skills_json = ["zhixiang-knowledge"]` |
+| **候选按技能筛** | ✅ 绑定链**只剩知享助理**（助理与分析师被技能约束筛掉） |
+| **路由不再靠猜** | ✅ `single eligible Router candidate executor-acf506b7/...; no decision-model call` —— 单候选零模型调用 |
+| **实际执行者** | ✅ `executor-acf506b7`（知享助理），不再是 pi-research |
+| **attempt 携带技能** | ✅ `<attemptHome>/.agents/skills/zhixiang-knowledge` |
+| **attempt 提示词** | ✅ 含 `Required skills: zhixiang-knowledge` |
+| **Executor 工具轨迹** | 1 次 `read`（SKILL.md）+ 20 次 `bash`（多组关键词检索）；**零次**读工作区文件 |
+| **知识库命中** | ✅ 15 次 `STATUS: ok` + 6 次 `no_match`；最终答复含检索关键词清单与命中表（年假按工龄 6/10/15 天、事假 2 小时起、病假 70%、丧假 3 天/1 天等），全部来自知享原文 |
+| **凭据注入** | ✅ attempt 环境含 `ZHIXIANG_API_KEY`；首调有一次 `missing_api_key`（模型先读 SKILL.md 里的凭据说明所致），随后正常 |
+
+### 10.5 未完成 / 后续
 
 1. **Web 展示未做**：工序单要求的技能没有出现在工作图展示里（`work-graph-presentation-projector.ts` 的展示形状未加 `requiredSkills`）。后端投影已具备数据，只差展示层。
 2. **"技能调用失败"仍只靠提示词**：用户已选"只加提示词规则"。Skill 脚本失败不产生活动证据（`METACLAW_SKILL_EVENT` 协议未接入知享包），运行时无法从事实判定失败，只能靠模型如实报告。
