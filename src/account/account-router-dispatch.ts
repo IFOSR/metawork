@@ -76,7 +76,7 @@ export function createAccountRouteDispatcher(deps: {
         modelRef: binding.modelRef, permissionProfileRef: binding.permissionProfileRef,
         // 候选携带的技能是语义路由模型唯一的 Executor 侧事实：它看不到能力
         // 画像，只能看到名字和模型。带上技能，它才可能在多个候选间选对。
-        skills: [...(configuration.agentClasses[binding.agentClassRef]?.skills ?? [])],
+        skills: [...(configuration.agentClasses?.[binding.agentClassRef]?.skills ?? [])],
       }));
       if (candidates.some(candidate => !configuration.models[candidate.modelRef]
         || configuration.models[candidate.modelRef]!.providerRef !== candidate.providerRef)) return null;
