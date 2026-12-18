@@ -743,11 +743,17 @@ schedulable work.
 Each enabled Executor AgentClass has one independent revision-scoped capability
 profile. Configuration compiles the profile from its effective ModelPolicy,
 Model capability evidence, controlled Executor affordances, configured
-declarations, and persisted user semantics. The profile emits
+declarations, persisted user semantics, and the revision-pinned Skill catalog.
+The profile emits
 `executors/<agentClassRef>/CAPABILITY.md`, read-only tags, capability evidence,
 routable capabilities, dispositions, and the Routing Catalog entry with one
 source fingerprint. The final manual is Planner's authoritative semantic
 routing profile; the Catalog is its machine-readable validation projection.
+The Skill catalog is resolved once at activation and stored with the revision
+as `skills.json`, so a carried Skill's description — the only text a model can
+route on — reaches Planner without drifting with the disk; the manual renders
+each carried Skill under `## 稳定能力`, and the Catalog entry carries the same
+list as a machine-readable `skills` field.
 User semantics override conflicting generated positioning and preferences, but
 cannot create unknown capabilities or make unsupported intent routable.
 Generated manuals are preserved in full. As of 2026-10-10, neither the former
@@ -755,6 +761,15 @@ Generated manuals are preserved in full. As of 2026-10-10, neither the former
 limit rejects valid configuration; longer Chinese/model evidence therefore does
 not block activation or the next planning-context read. This is separate from
 the configured model's actual context-window capacity.
+
+Skills are materialized into the Attempt's Harness home, so the Executor
+attempt context names the Skills that Attempt actually carries, with each
+package description, and states that a Skill covering the facts the Subtask
+needs decides how those facts are obtained: the original source comes from
+that Skill, and a Workspace copy, cached file or public page is only a
+supplement. A Subtask goal naming a file or a source does not make that source
+authoritative — Planner owns which work is done and which deliverable is
+produced, while how the Executor obtains the facts behind it is Executor-owned.
 
 Optional model-assisted normalization receives the selected Executor's current
 manual and model facts directly, exposes only

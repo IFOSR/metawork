@@ -44,6 +44,14 @@ SQLite may retain configuration revision audit and dynamic runtime facts, but it
 
 Every validated activation creates a new immutable revision with a stable `revisionId` and content hash. Published revision content and its compiled projections must never be modified in place.
 
+The revision also pins the Skill catalog that its AgentClasses reference
+(`skills.json`, covered by the revision manifest hash). The Skill description
+belongs to the Skill package rather than to `config.yaml`, but the Planner's
+routing basis must not drift with the disk while the revision is active, so
+the catalog is resolved once at activation and stored with the revision. A
+revision written before that pinning carries no catalog and degrades to the
+configured Skill names without descriptions.
+
 `ConfigurationService` exclusively owns activation and the active pointer:
 
 - the single active pointer is the only switch that makes a revision active;

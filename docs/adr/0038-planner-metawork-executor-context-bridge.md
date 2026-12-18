@@ -131,6 +131,21 @@ content and evidence identity collisions have distinct failure codes with
 They retain the existing Kernel explicit-recovery policy; no Runtime retry or
 fallback loop is added.
 
+## Executor-owned Skill facts (2026-12-18)
+
+Skills are materialized into the Attempt's Harness home and therefore belong
+to the Executor, not to the Planner. The Executor attempt context names the
+Skills this Attempt actually carries, with the description from the package
+frontmatter, and states that a Skill covering the facts the Subtask needs
+decides how those facts are obtained: the original source comes from that
+Skill, and a Workspace copy, cached file or public page is only a supplement.
+
+A Subtask goal naming a file or a source does not make that source
+authoritative. Planner owns which work is done and which deliverable is
+produced; how the Executor obtains the facts behind it is Executor-owned. The
+Planner's own routing basis for the same Skills is the Executor capability
+profile (ADR-0018).
+
 ## Consequences
 
 - Planner semantic understanding remains single-owner and no second LLM router is introduced.

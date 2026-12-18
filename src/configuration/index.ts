@@ -40,6 +40,7 @@ export type {
   ProviderProtocol,
   RuntimeConfigurationView,
   RuntimePolicy,
+  SkillDescriptor,
 } from './types.js';
 export {
   fingerprintExecutorManualSemantics,

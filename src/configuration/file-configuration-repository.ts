@@ -19,7 +19,8 @@ import {
   type ActivationJournalIdentity,
 } from './activation-journal.js';
 import { parseAnyFusionConfigurationV2 } from './schema.js';
-import type { ConfigurationSnapshot } from './types.js';
+import { parseSkillCatalogDocument } from './skill-catalog.js';
+import type { ConfigurationSnapshot, SkillDescriptor } from './types.js';
 
 const REVISION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
@@ -120,7 +121,23 @@ export class FileConfigurationRepository {
       revisionId,
       contentHash: manifest.contentHash,
       config: parseAnyFusionConfigurationV2(load(configSource)),
+      skills: await this.readSkillCatalog(revisionId),
     };
+  }
+
+  /**
+   * 读修订内钉住的 Skill 目录。
+   *
+   * 旧修订没有该文件 —— 缺失即空目录，能力画像退回到「只列技能名」。
+   */
+  private async readSkillCatalog(revisionId: string): Promise<SkillDescriptor[]> {
+    let raw: string;
+    try {
+      raw = await readFile(join(this.revisionPath(revisionId), 'skills.json'), 'utf8');
+    } catch {
+      return [];
+    }
+    return parseSkillCatalogDocument(raw);
   }
 
   async listRevisions(): Promise<string[]> {

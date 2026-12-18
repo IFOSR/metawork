@@ -316,4 +316,77 @@ describe('Executor capability profile', () => {
     expect(build('manual_11111111-1111-1111-1111-111111111111').sourceFingerprint)
       .toBe(build('manual_22222222-2222-2222-2222-222222222222').sourceFingerprint);
   });
+
+  it('projects the carried skills into the manual and the routing catalog', () => {
+    const profile = compileExecutorCapabilityProfile({
+      agentClassRef: 'pi-agent',
+      agentClass: executor(
+        { mode: 'fixed', modelRef: 'engineering' },
+        { skills: ['zhixiang-knowledge'] },
+      ),
+      models: {
+        engineering: model('gpt-5.6-sol', ['coding', 'tools']),
+      },
+      providers: {
+        openai: { enabled: true, region: 'international' },
+      },
+      harness: { driverId: 'pi-cli' },
+      configurationRevision: 'revision-skills',
+      skills: [
+        { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+      ],
+    });
+
+    expect(profile.skills).toEqual([
+      { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+    ]);
+    // 技能描述写在「稳定能力」段 —— 画像压缩只丢「适合任务」「路由说明」。
+    expect(profile.manual.markdown).toContain('## 稳定能力');
+    expect(profile.manual.markdown).toContain('可用技能');
+    expect(profile.manual.markdown).toContain('zhixiang-knowledge');
+    expect(profile.manual.markdown).toContain('从企业知识库检索公司内部已入库文档。');
+    expect(profile.manual.skills).toEqual(profile.skills);
+  });
+
+  it('keeps the skill name when the revision pinned no description', () => {
+    const profile = compileExecutorCapabilityProfile({
+      agentClassRef: 'pi-agent',
+      agentClass: executor(
+        { mode: 'fixed', modelRef: 'engineering' },
+        { skills: ['zhixiang-knowledge'] },
+      ),
+      models: {
+        engineering: model('gpt-5.6-sol', ['coding', 'tools']),
+      },
+      providers: {
+        openai: { enabled: true, region: 'international' },
+      },
+      harness: { driverId: 'pi-cli' },
+      configurationRevision: 'revision-legacy',
+    });
+
+    expect(profile.skills).toEqual([{ name: 'zhixiang-knowledge', description: '' }]);
+    expect(profile.manual.markdown).toContain('zhixiang-knowledge');
+  });
+
+  it('excludes skills the agent class does not carry', () => {
+    const profile = compileExecutorCapabilityProfile({
+      agentClassRef: 'pi-agent',
+      agentClass: executor({ mode: 'fixed', modelRef: 'engineering' }),
+      models: {
+        engineering: model('gpt-5.6-sol', ['coding', 'tools']),
+      },
+      providers: {
+        openai: { enabled: true, region: 'international' },
+      },
+      harness: { driverId: 'pi-cli' },
+      configurationRevision: 'revision-other',
+      skills: [
+        { name: 'zhixiang-knowledge', description: '不该进画像。' },
+      ],
+    });
+
+    expect(profile.skills).toEqual([]);
+    expect(profile.manual.markdown).not.toContain('zhixiang-knowledge');
+  });
 });

@@ -46,6 +46,30 @@ For each Subtask, Planner produces one ordered Preferred AgentClass List: the fi
 
 PlanningAgentPlan and Work Graph wire versions, capability-driven candidate derivation, merge rules, parallel Subtasks and asynchronous scheduling are not decided by this ADR. ADR-0021 and ADR-0023 govern the current graph and durable-workflow contracts, while this ADR remains authoritative for static catalog definitions, startup projection and version/provenance rules. The remaining accepted catalog content from ADR-0016 is incorporated here; ADR-0016 is historical.
 
+## Skill packages as capability-profile input (2026-12-18)
+
+A Skill package is an Executor-side capability. Its `SKILL.md` frontmatter
+carries the only description a model can route on — what the skill does and
+when it applies — and that description belongs to the package (a published
+artifact or an account skill directory), not to `config.yaml`.
+
+Configuration resolves the Skill catalog once, at activation, and pins it into
+the configuration revision as `skills.json` under the revision manifest hash.
+The pinned catalog is an input of `ExecutorCapabilityProfile`: an AgentClass
+contributes only the Skills it actually carries, and the profile's source
+fingerprint covers them. The Skill-style manual renders each carried Skill with
+its package description under `## 稳定能力` — a section the Planner-side
+manual compaction keeps — and the Routing Catalog entry carries the same list
+as a machine-readable `skills` field. Manual and Catalog therefore remain one
+fingerprint, and the Planner's routing basis cannot drift with the disk while
+a revision is active.
+
+A revision written before this amendment has no `skills.json`. It reads back
+as an empty catalog and its profile lists the configured Skill names without
+descriptions. A missing or unreadable Skill package never blocks activation:
+that skill is equally absent at materialization time, so the catalog simply
+carries less.
+
 ## Consequences
 
 - Pi keeps its native file and shell tools while research remains its preferred supported route.

@@ -334,7 +334,27 @@ export type ConfigurationSnapshot = Readonly<{
   revisionId: ConfigurationRevisionId;
   contentHash: string;
   config: AnyFusionConfigurationV2;
+  /**
+   * 该修订钉住的 Skill 目录（名称 + 描述）。
+   *
+   * Skill 描述来自 SKILL.md —— 它随发布产物或用户目录变化，不是配置字段。
+   * 但 Planner 的路由依据必须与 Executor 实际物化的能力同源，所以目录在
+   * 激活时解析一次并钉进修订，此后该修订的画像不再随磁盘漂移。
+   *
+   * 旧修订没有该文件时为空目录：能力画像退回到「只列技能名」。
+   */
+  skills?: readonly SkillDescriptor[];
 }>;
+
+/**
+ * 一个 Skill 的可路由事实。
+ *
+ * 描述是 Skill 包的 frontmatter（做什么、何时用），是模型唯一的路由依据。
+ */
+export interface SkillDescriptor {
+  readonly name: string;
+  readonly description: string;
+}
 
 export interface PlannerModelProfile {
   id: string;
@@ -372,6 +392,13 @@ export interface PlannerExecutorCapabilityManual {
   markdown: string;
   sourceFingerprint: string;
   routableCapabilities: RoutingCapabilityId[];
+  /**
+   * 该 Executor 携带的 Skill 及其描述。
+   *
+   * 描述是 Skill 包的 frontmatter —— 做什么、何时用。它是 Planner 判断
+   * 「这个子任务要不要指定 Executor 先经该技能取回事实来源」的依据。
+   */
+  skills?: readonly SkillDescriptor[];
   capabilities: Array<{
     capabilityId: RoutingCapabilityId;
     support: 'supported' | 'unsupported';
@@ -494,8 +521,11 @@ export type RuntimePrivateConfigurationBinding = Readonly<{
   /**
    * 该 AgentClass 携带的 Skill 包清单。Executor 物化时按此拷贝到
    * attempt home 的 Pi user scope。
+   *
+   * 描述（Skill 包 frontmatter）一并带出：Executor 的 attempt 上下文要
+   * 明确「这个技能负责哪类事实」，否则模型只知道技能存在，不知道何时用。
    */
-  skillPackages?: readonly Readonly<{ name: string; rootPath: string }>[];
+  skillPackages?: readonly Readonly<{ name: string; description: string; rootPath: string }>[];
 }>;
 
 export type ConfigurationServicePort = Readonly<{

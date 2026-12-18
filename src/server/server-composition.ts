@@ -985,29 +985,32 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
       recoveryInProgress: true,
     }
   ));
+  const skillSecretStore = new FileSecretStore(accountPaths.secrets);
+  const builtinSkillRoots = resolveBuiltinSkillRoots(applicationRoot);
+  const skillPackages = createAccountSkillResolver({
+    configRoot: accountPaths.config,
+    builtinRoots: builtinSkillRoots,
+  });
   const configurationService = new ConfigurationService({
     repository: configurationRepository,
     secretStore,
     renderer,
     activationGate: configurationActivationGate,
+    // 技能目录随修订钉住：Planner 的路由依据与 Executor 实际物化的能力同源。
+    skillPackages,
     probe: createProductionConfigurationProbe({
       releaseRoot: applicationRoot,
       secretStore,
       previousSnapshot: () => configurationRepository.getActiveSnapshot(),
     }),
   });
-  const skillSecretStore = new FileSecretStore(accountPaths.secrets);
-  const builtinSkillRoots = resolveBuiltinSkillRoots(applicationRoot);
   const runtimeBindings = createProductionRuntimeBindings({
     snapshot: migratedSnapshot,
     secretStore,
     // Skill 凭据属于账户级语义（共享实例下不同成员互不串用），
     // 与机器级 Provider 凭据分开存放。
     skillSecretStore,
-    skillPackages: createAccountSkillResolver({
-      configRoot: accountPaths.config,
-      builtinRoots: builtinSkillRoots,
-    }),
+    skillPackages,
     getSnapshot: revisionId => configurationRepository.readSnapshot(revisionId),
   });
   const skillService = new SkillService({

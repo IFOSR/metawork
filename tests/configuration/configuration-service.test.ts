@@ -40,9 +40,8 @@ function completeConfiguration(apiKeyRef = 'keychain:anyfusion/openai') {
       codex: {
         kind: 'executor',
         transport: 'local-cli',
-        command: 'codex',
-        args: ['exec'],
-        driverId: 'codex-cli',
+        command: 'pi',
+        driverId: 'pi-cli',
         supportsProbe: true,
         supportsAbort: true,
         supportsContinuation: true,
@@ -156,6 +155,8 @@ describe('ConfigurationService', () => {
       'kernel.json',
       'planner.json',
       'runtime.json',
+      // 技能目录随修订钉住：Planner 的路由依据与 Executor 物化的能力同源。
+      'skills.json',
     ]);
     await expect(service.probeDraft(draft.revisionId)).resolves.toEqual({ ok: true });
 
@@ -182,6 +183,57 @@ describe('ConfigurationService', () => {
         code: 'revision_conflict',
         activeRevisionId: 'revision-2',
       });
+  });
+
+  it('pins the resolved skill catalog into the activated revision', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'anyfusion-configuration-skill-catalog-'));
+    roots.push(root);
+    const repository = new FileConfigurationRepository(join(root, 'config'));
+    const service = new ConfigurationService({
+      repository,
+      createRevisionId: () => 'revision-skill-catalog',
+      probe: async () => ({ ok: true }),
+      skillPackages: {
+        resolveSkillPackages: async names => names
+          .filter(name => name === 'zhixiang-knowledge')
+          .map(name => ({
+            name,
+            description: '从企业知识库检索公司内部已入库文档。',
+            rootPath: `/skills/${name}`,
+            credentials: [],
+            origin: 'builtin' as const,
+            disableModelInvocation: false,
+          })),
+      },
+    });
+    await service.initialize();
+    const base = completeConfiguration();
+    const draft = service.createDraft({
+      ...base,
+      agentClasses: {
+        engineering: { ...base.agentClasses.engineering, skills: ['zhixiang-knowledge'] },
+      },
+    }, null);
+    service.validateDraft(draft.revisionId);
+    service.compileDraft(draft.revisionId);
+    await service.probeDraft(draft.revisionId);
+    const result = await service.activateDraft(draft.revisionId, null);
+    expect(result.ok).toBe(true);
+
+    // 目录随修订落盘（受清单哈希保护）：同一修订的画像不再随磁盘漂移。
+    const pinned = JSON.parse(
+      await readFile(join(root, 'config', 'revisions', draft.revisionId, 'skills.json'), 'utf8'),
+    ) as { schemaVersion: number; skills: Array<{ name: string; description: string }> };
+    expect(pinned).toEqual({
+      schemaVersion: 1,
+      skills: [{ name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' }],
+    });
+    expect((await repository.readSnapshot(draft.revisionId)).skills).toEqual(pinned.skills);
+    // Planner 的路由依据与 Executor 实际物化的能力同源。
+    const manual = buildPlannerConfigurationView(result.snapshot)
+      .executorCapabilityManuals?.[0]?.markdown ?? '';
+    expect(manual).toContain('zhixiang-knowledge');
+    expect(manual).toContain('从企业知识库检索公司内部已入库文档。');
   });
 
   it('activates unrelated changes while a disabled AgentClass has stale bindings', async () => {

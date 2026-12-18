@@ -35,8 +35,8 @@ function snapshot(): ConfigurationSnapshot {
         codex: {
           kind: 'executor',
           transport: 'local-cli',
-          command: 'codex',
-          driverId: 'codex-cli',
+          command: 'pi',
+          driverId: 'pi-cli',
           supportsProbe: true,
           supportsAbort: true,
           supportsContinuation: true,
@@ -231,5 +231,30 @@ describe('configuration routing catalog', () => {
       routingCapabilities: [],
       capabilityPreferences: [],
     });
+  });
+
+  it('carries the revision-pinned skill catalog into the machine-readable projection', () => {
+    const candidate = structuredClone(snapshot());
+    candidate.config.agentClasses.engineering!.skills = ['zhixiang-knowledge'];
+    candidate.skills = [
+      { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+    ];
+
+    const entry = buildConfigurationCatalog(candidate).agentClasses[0];
+
+    expect(entry.skills).toEqual([
+      { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+    ]);
+    // 手册与目录同源：画像指纹相同，技能描述不各写一份。
+    const manual = buildExecutorCapabilityManual({
+      agentClassRef: 'engineering',
+      agentClass: candidate.config.agentClasses.engineering!,
+      models: candidate.config.models,
+      providers: candidate.config.providers,
+      configurationRevision: candidate.revisionId,
+      skills: candidate.skills,
+    });
+    expect(entry.profileFingerprint).toBe(manual.sourceFingerprint);
+    expect(manual.skills).toEqual(entry.skills);
   });
 });

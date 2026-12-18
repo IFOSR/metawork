@@ -339,3 +339,25 @@ describe('previous round context', () => {
     expect(buildExecutorContextPrompt(input())).not.toContain('Previous failed round');
   });
 });
+
+describe('skill-backed fact sources', () => {
+  it('makes the skill win over a workspace copy named in the goal', () => {
+    const request = input();
+    request.context.currentSubtask.goal = '通读工作区三份 .moved 源文件。';
+    const prompt = buildExecutorContextPrompt(request, [
+      { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+    ]);
+
+    expect(prompt).toContain('Skill usage rules');
+    expect(prompt).toContain('zhixiang-knowledge');
+    expect(prompt).toContain('从企业知识库检索公司内部已入库文档。');
+    expect(prompt).toContain('they override any file or source named in the goal');
+    expect(prompt).toContain("Never substitute it for the skill's original source");
+    // 规则紧跟在工序单之后：它比 goal 里的取数方式更具体。
+    expect(prompt.indexOf('Skill usage rules')).toBeGreaterThan(prompt.indexOf('Operative goal'));
+  });
+
+  it('omits the rules when the executor carries no skill', () => {
+    expect(buildExecutorContextPrompt(input())).not.toContain('Skill usage rules');
+  });
+});

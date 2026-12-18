@@ -24,10 +24,17 @@ import type {
   PlannerConfigurationView,
   PlannerExecutorCapabilityManual,
   RuntimePrivateConfigurationBinding,
+  SkillDescriptor,
 } from './types.js';
+import {
+  collectConfiguredSkillNames,
+  renderSkillCatalogDocument,
+  resolveSkillCatalog,
+} from './skill-catalog.js';
 import { resolveRuntimePrivateConfigurationBinding } from './runtime-private-binding-resolver.js';
 import { isValidConfigurationRevisionId } from './revision-id.js';
 import type { SecretStore } from './secret-store.js';
+import type { SkillPackageResolver } from './skill-package.js';
 import type { AuthorizedExecutorBinding } from '../core/authorized-executor-binding.js';
 import type { AgentRuntimeRenderer } from './agent-runtime-renderer.js';
 import type { ConfigurationActivationGate } from './configuration-activation-gate.js';
@@ -85,6 +92,10 @@ export interface ConfigurationServiceDependencies {
   ) => Promise<ConfigurationProbeResult>;
   audit?: ConfigurationRevisionAuditPort;
   activationGate?: ConfigurationActivationGate;
+  /**
+   * Skill 包解析器。缺省时修订不带技能目录 —— 能力画像退回到「只列技能名」。
+   */
+  skillPackages?: SkillPackageResolver;
 }
 
 export type ActivateDraftResult =
@@ -213,6 +224,28 @@ export class ConfigurationService implements ConfigurationServicePort {
     draft.compiled = compiled;
     draft.probed = false;
     return compiled;
+  }
+
+  /**
+   * 解析该配置引用的 Skill 目录。
+   *
+   * 缺省解析器时返回空目录 —— 能力画像退回到「只列技能名」，配置激活
+   * 仍然成功。解析失败（包损坏、磁盘不可读）同样不阻断激活：技能在物化
+   * 阶段同样会缺失，画像只是少了路由提示。
+   */
+  private async resolveSkillCatalog(
+    config: AnyFusionConfigurationV2,
+  ): Promise<SkillDescriptor[]> {
+    const resolver = this.dependencies.skillPackages;
+    if (!resolver) return [];
+    try {
+      return await resolveSkillCatalog({
+        resolver,
+        names: collectConfiguredSkillNames(config.agentClasses),
+      });
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -371,10 +404,20 @@ export class ConfigurationService implements ConfigurationServicePort {
       };
     }
 
+    // 技能目录在激活时解析一次并钉进修订：Planner 的路由依据必须与
+    // Executor 实际物化的能力同源，而 SKILL.md 的描述随发布产物或用户目录
+    // 变化，不是配置字段。钉进修订后，同一修订的画像不再随磁盘漂移。
+    //
+    // 用真实目录重新编译全部投影产物（CAPABILITY.md / planner.json /
+    // kernel.json / runtime.json / skills.json），保证它们与运行时视图同源
+    // 同指纹。contentHash 仍只覆盖配置本身。
+    const skills = await this.resolveSkillCatalog(draft.config);
+    const compiled = compileConfigurationRevision(revisionId, draft.config, skills);
     const candidateSnapshot = snapshotFor(
       draft.revisionId,
-      draft.compiled.contentHash,
+      compiled.contentHash,
       draft.config,
+      skills,
     );
     if (this.dependencies.renderer) {
       await this.dependencies.renderer.render(candidateSnapshot, { activateCurrent: false });
@@ -382,8 +425,8 @@ export class ConfigurationService implements ConfigurationServicePort {
 
     await this.dependencies.repository.writeRevision({
       revisionId,
-      contentHash: draft.compiled.contentHash,
-      files: draft.compiled.files,
+      contentHash: compiled.contentHash,
+      files: compiled.files,
     });
     try {
       await this.dependencies.repository.activateRevision(
@@ -610,9 +653,10 @@ export class ConfigurationService implements ConfigurationServicePort {
 export function compileConfigurationRevision(
   revisionId: string,
   config: AnyFusionConfigurationV2,
+  skills: readonly SkillDescriptor[] = [],
 ): CompiledConfigurationRevision {
   const contentHash = configurationContentHash(config);
-  const snapshot = snapshotFor(revisionId, contentHash, config);
+  const snapshot = snapshotFor(revisionId, contentHash, config, skills);
   return {
     contentHash,
     files: {
@@ -620,6 +664,7 @@ export function compileConfigurationRevision(
       'kernel.json': `${JSON.stringify(buildControlConfigurationView(snapshot), null, 2)}\n`,
       'planner.json': `${JSON.stringify(buildPlannerConfigurationView(snapshot), null, 2)}\n`,
       'runtime.json': `${JSON.stringify(buildRuntimeConfigurationView(snapshot), null, 2)}\n`,
+      'skills.json': renderSkillCatalogDocument(skills),
     },
   };
 }
@@ -633,8 +678,9 @@ function snapshotFor(
   revisionId: string,
   contentHash: string,
   config: AnyFusionConfigurationV2,
+  skills: readonly SkillDescriptor[] = [],
 ): ConfigurationSnapshot {
-  return { revisionId, contentHash, config };
+  return { revisionId, contentHash, config, skills };
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

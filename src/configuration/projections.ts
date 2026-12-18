@@ -25,6 +25,7 @@ export function buildExecutorManualPreview(
     models: snapshot.config.models, providers: snapshot.config.providers,
     harness: snapshot.config.harnesses[agentClass.harnessRef],
     configurationRevision: snapshot.revisionId,
+    skills: snapshot.skills,
   }).manual;
 }
 
@@ -65,6 +66,7 @@ export function buildPlannerConfigurationView(
         providers: snapshot.config.providers,
         harness: snapshot.config.harnesses[agentClass.harnessRef],
         configurationRevision: snapshot.revisionId,
+        skills: snapshot.skills,
       }),
     ]));
   const executorCapabilityManuals = [...executorCapabilityProfiles.values()]
@@ -101,6 +103,7 @@ export function buildControlConfigurationView(
         providers: snapshot.config.providers,
         harness: snapshot.config.harnesses[agentClass.harnessRef],
         configurationRevision: snapshot.revisionId,
+        skills: snapshot.skills,
       }),
     ]));
   const agentClasses = Object.fromEntries(

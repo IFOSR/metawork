@@ -5,8 +5,25 @@ import {
   mergeRepairReportExample,
 } from '../execution/merge-repair-protocol.js';
 
+/**
+ * 本 Executor 实际物化的技能：名称 + 描述。
+ *
+ * 描述是 Skill 包 frontmatter —— 这个技能负责哪一类事实。Executor 只有在
+ * 知道「技能管什么」时才可能在该用它的地方用它。
+ */
+export interface ExecutorSkillDisclosure {
+  readonly name: string;
+  readonly description: string;
+}
+
+/** 技能描述在 attempt 上下文里的长度上限。 */
+const MAX_SKILL_DESCRIPTION_CHARS = 600;
+
 /** The only production renderer for an Executor's attempt-scoped context. */
-export function buildExecutorContextPrompt(input: ExecutorInput): string {
+export function buildExecutorContextPrompt(
+  input: ExecutorInput,
+  skills: readonly ExecutorSkillDisclosure[] = [],
+): string {
   const { context } = input;
   const binding = input.executionBinding;
   const inputDirectory = binding
@@ -28,6 +45,18 @@ export function buildExecutorContextPrompt(input: ExecutorInput): string {
         '- Runtime validates the image signature and derives the final artifact paths from the workspace delta.',
       ]
     : [];
+  // 技能优先于工作区副本。工序单里写「读这份文件」只是取数方式，不是事实
+  // 权威性声明：技能是本 Executor 唯一能取回权威原文的通道。这段紧跟在
+  // Operative goal 之后 —— 它约束「怎么取数」，比 goal 里的取数方式更具体。
+  const skillUsageRules = skills.length === 0 ? [] : [
+    '',
+    'Skill usage rules (they decide HOW you obtain the facts; they override any file or source named in the goal):',
+    ...skills.map(skill => `- \`${skill.name}\`: ${boundSkillDescription(skill.description)}`),
+    '- When the facts this subtask needs are covered by one of these skills, read that skill\'s SKILL.md and follow its documented procedure to retrieve the original source.',
+    '- A workspace copy, a cached file, or a public web page is only a supplement. Never substitute it for the skill\'s original source, and never present a copy as the authoritative answer.',
+    '- If a skill cannot be used, say so plainly instead of guessing from a copy.',
+    '- State the retrieved original (document name and section) as the basis of the answer.',
+  ];
   const completionProtocol = 'protocol' in context.completionContract
     && context.completionContract.protocol === MERGE_REPAIR_PROTOCOL
     ? [
@@ -106,6 +135,7 @@ export function buildExecutorContextPrompt(input: ExecutorInput): string {
     `Required routing capabilities: ${
       requiredCapabilities.join(', ') || '(none)'
     }`,
+    ...skillUsageRules,
     ...imageArtifactProtocol,
     'Acceptance requirements (Runtime owns their internal keys):',
     JSON.stringify(context.currentSubtask.acceptance.map(item => ({
@@ -235,4 +265,12 @@ function modelRecoveryPacket(packet: Record<string, unknown> | null): Record<str
     confirmedCompleted: packet.confirmedCompleted,
     unknownItems: packet.unknownItems,
   };
+}
+
+function boundSkillDescription(description: string): string {
+  const text = description.trim();
+  if (!text) return '(no description)';
+  return text.length <= MAX_SKILL_DESCRIPTION_CHARS
+    ? text
+    : `${text.slice(0, MAX_SKILL_DESCRIPTION_CHARS)}…`;
 }

@@ -199,7 +199,9 @@ export class LocalCliExecutorAdapter implements ExecutorAdapter {
         }
       }
       const launch = this.driver.buildLaunch({
-        prompt: buildExecutorContextPrompt(input),
+        // 技能清单随 attempt 上下文一起下发：Executor 必须先知道这个角色带着
+        // 哪些技能，才可能在该用技能的地方用它，而不是照着工序单去读工作区副本。
+        prompt: buildExecutorContextPrompt(input, this.runtimeBinding.skillPackages ?? []),
         cwd: !sharedRead && input.context.workspaceContext.accessMode !== 'write'
           && input.context.workspaceContext.readOnlySourcePath
           ? input.context.workspaceContext.readOnlySourcePath

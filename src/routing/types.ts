@@ -1,6 +1,7 @@
 import type {
   HarnessExecutionProtocolId,
   ModelCapability,
+  SkillDescriptor,
 } from '../configuration/types.js';
 
 export const ROUTING_CAPABILITY_IDS = [
@@ -138,6 +139,14 @@ export interface ConfigurationCatalogAgentClass {
     disposition: 'preferred' | 'allowed' | 'avoid';
   }>;
   modelCapabilities?: Record<string, ModelCapability[]>;
+  /**
+   * 本 Executor 携带的技能及其描述。
+   *
+   * 描述是 Skill 包的 frontmatter —— 做什么、何时用。它与能力画像手册里的
+   * 「可用技能」段同源（同一个 source fingerprint），这里只是机器可读的形式，
+   * 供 Planner 做路由判断。
+   */
+  skills?: readonly SkillDescriptor[];
   profileFingerprint: string;
   modelPolicy:
     | { mode: 'fixed'; modelRef: string }

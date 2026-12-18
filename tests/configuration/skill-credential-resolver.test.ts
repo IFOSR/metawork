@@ -147,7 +147,11 @@ describe('skill credential injection', () => {
       ZHIXIANG_BASE_URL: 'https://wiki.example.com',
     });
     expect(result.skillPackages).toEqual([
-      { name: 'zhixiang-knowledge', rootPath: '/tmp/skills/zhixiang-knowledge' },
+      {
+        name: 'zhixiang-knowledge',
+        description: '知享企业知识库问答。',
+        rootPath: '/tmp/skills/zhixiang-knowledge',
+      },
     ]);
     expect(secretStore.get).toHaveBeenCalledWith('file-secret:anyfusion/internal/zhixiang');
   });

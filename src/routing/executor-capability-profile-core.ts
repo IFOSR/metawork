@@ -7,6 +7,7 @@ import type {
   ModelProfile,
   PlannerExecutorCapabilityManual,
   ProviderDefinition,
+  SkillDescriptor,
 } from '../configuration/types.js';
 import {
   knownModelCapabilities,
@@ -26,6 +27,13 @@ export interface ExecutorCapabilityProfileInput {
   providers: Readonly<Record<string, Pick<ProviderDefinition, 'enabled' | 'region'>>>;
   configurationRevision: string;
   harness?: Pick<HarnessDefinition, 'driverId'>;
+  /**
+   * 该修订钉住的 Skill 目录。
+   *
+   * 只有本 AgentClass 真正携带的技能进入画像 —— 未绑定的技能不是这个
+   * Executor 的能力。目录为空时画像退回到「只列技能名」。
+   */
+  skills?: readonly SkillDescriptor[];
 }
 
 export interface EffectiveExecutorModel {
@@ -46,6 +54,8 @@ export interface ExecutorCapabilityProfileCore {
   capabilities: PlannerExecutorCapabilityManual['capabilities'];
   routableCapabilities: RoutingCapabilityId[];
   modelCapabilities: Record<string, ModelCapability[]>;
+  /** 本 Executor 携带的技能及其描述。 */
+  skills: readonly SkillDescriptor[];
 }
 
 const MODEL_CAPABILITY_TO_ROUTING: Partial<Record<ModelCapability, RoutingCapabilityId>> = {
@@ -126,6 +136,16 @@ export function compileExecutorCapabilityProfileCore(
     ))
     .map(capability => capability.capabilityId)
     .sort((left, right) => left.localeCompare(right));
+  // 技能名来自配置（AgentClass 绑定了哪些技能），描述来自修订钉住的目录。
+  // 未绑定的技能不是这个 Executor 的能力，写进去会让 Planner 误判路由依据；
+  // 旧修订没有目录时只剩名字 —— 画像仍如实反映「带着这个技能」。
+  const catalogByName = new Map((input.skills ?? []).map(skill => [skill.name, skill]));
+  const skills = [...new Set(input.agentClass.skills)]
+    .map(name => ({
+      name,
+      description: catalogByName.get(name)?.description ?? '',
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name));
   const sourceFingerprint = fingerprint({
     schemaVersion: 1,
     agentClassRef: input.agentClassRef,
@@ -140,6 +160,7 @@ export function compileExecutorCapabilityProfileCore(
     ),
     capabilities,
     modelCapabilities,
+    skills,
   });
 
   return {
@@ -151,6 +172,7 @@ export function compileExecutorCapabilityProfileCore(
     capabilities,
     routableCapabilities,
     modelCapabilities,
+    skills,
   };
 }
 

@@ -1543,7 +1543,16 @@ profile is compiled from its effective fixed/Auto ModelPolicy, current Model
 capability evidence, controlled Executor affordances, configured declarations,
 and user semantics. The Chinese Skill-style manual, read-only tags, capability
 evidence, routable capabilities, preferences, and Routing Catalog entry all
-come from that same profile and source fingerprint. The final manual is
+come from that same profile and source fingerprint. The profile also covers
+the Executor's carried Skills: the Skill catalog is resolved once at
+activation and pinned into the configuration revision as `skills.json` under
+the revision manifest hash, so the Planner's routing basis cannot drift with
+the disk while that revision is active. An AgentClass contributes only the
+Skills it actually carries; the manual renders each of them with its package
+description under `## 稳定能力`, and the Routing Catalog entry carries the
+same list as a machine-readable `skills` field. A revision written before
+that pinning has no `skills.json` and lists the configured Skill names
+without descriptions. The final manual is
 Planner's authoritative semantic routing profile; the Catalog is its
 machine-readable validation projection. User source text is authoritative
 configuration input and is immediately preserved in the settings draft after
@@ -1912,6 +1921,13 @@ assertions. It is not a shared Executor document and is not execution
 authority.
 _Avoid_: global executor profile, permission policy, model authorization
 
+**Skill Catalog**:
+The revision-pinned list of Skills a configuration references, each with the
+description from its `SKILL.md` frontmatter. It is the Planner's routing basis
+for Executor-side Skills and is resolved once at activation, never read live
+from disk.
+_Avoid_: skill list, plugin manifest, tool allowlist, workspace file index
+
 **Executor Catalog**:
 The canonical static definitions of built-in Executor AgentClasses and the Planner-safe projection derived from them. Dynamic class health and recent execution outcomes are not part of this catalog.
 _Avoid_: executor status, Work Unit capacity, runtime inventory
@@ -1965,7 +1981,7 @@ The sole execution-structure fact for one task generation: a v7 revisioned DAG p
 _Avoid_: raw prompt, route decision, executor plan, issue thread
 
 **Subtask Execution Context**:
-The only Executor input contract: Task background, the current operational Subtask, direct incoming handoffs, outgoing requirements, Planner-selected evidence, Planner-selected historical Artifact inputs, Planner-selected current-Turn Attachment inputs, sibling titles marked out of scope, workspace boundaries, the completion-report contract, and evidence-tool availability. Historical `artifact` and current-Turn `attachment` ContextRefs are selected by Planner semantics, validated by MetaWork against Account/Conversation/Workspace/status/source/hash facts, and materialized into the attempt-local input directory before execution. Runtime retains Task/Subtask/attempt/WorkUnit identities and all acceptance/handoff keys outside model output. MetaWork core never parses attachment contents. The native release prepares the reviewed system-Pi PDF extension and its isolated dependencies; that extension owns document parsing. Document parsing is owned by the routed Executor's own base model and tools; upload success is not a claim that every Executor supports every format. The eligible attachment set is a Turn fact, not a call-site fact: it is recorded once when the Turn starts (durably in `planner_turn_inputs`) and read by both the in-process and host-bridge submission paths, and a replan inherits the attachments of its Task's originating admission event instead of inventing new ones.
+The only Executor input contract: Task background, the current operational Subtask, direct incoming handoffs, outgoing requirements, Planner-selected evidence, Planner-selected historical Artifact inputs, Planner-selected current-Turn Attachment inputs, sibling titles marked out of scope, workspace boundaries, the completion-report contract, and evidence-tool availability. It also names the Skills this Attempt actually carries, with each package description, and states that a Skill covering the facts the Subtask needs decides how those facts are obtained: the original source comes from that Skill, while a Workspace copy, cached file or public page is only a supplement. A Subtask goal naming a file or a source does not make that source authoritative — Planner owns which work is done and which deliverable is produced; how the Executor obtains the facts behind it is Executor-owned. Historical `artifact` and current-Turn `attachment` ContextRefs are selected by Planner semantics, validated by MetaWork against Account/Conversation/Workspace/status/source/hash facts, and materialized into the attempt-local input directory before execution. Runtime retains Task/Subtask/attempt/WorkUnit identities and all acceptance/handoff keys outside model output. MetaWork core never parses attachment contents. The native release prepares the reviewed system-Pi PDF extension and its isolated dependencies; that extension owns document parsing. Document parsing is owned by the routed Executor's own base model and tools; upload success is not a claim that every Executor supports every format. The eligible attachment set is a Turn fact, not a call-site fact: it is recorded once when the Turn starts (durably in `planner_turn_inputs`) and read by both the in-process and host-bridge submission paths, and a replan inherits the attachments of its Task's originating admission event instead of inventing new ones.
 _Avoid_: Task prompt passthrough, conversation history, task-level memory bundle, sibling goals
 
 **Planner Context Bridge**:

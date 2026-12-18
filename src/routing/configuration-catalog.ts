@@ -48,6 +48,7 @@ export function buildConfigurationCatalog(
           providers: snapshot.config.providers,
           harness: snapshot.config.harnesses[agentClass.harnessRef],
           configurationRevision: snapshot.revisionId,
+          skills: snapshot.skills,
         });
       return {
         id,
@@ -63,6 +64,8 @@ export function buildConfigurationCatalog(
             disposition: capability.routingDisposition as 'preferred' | 'allowed' | 'avoid',
           })),
         modelCapabilities: profile.modelCapabilities,
+        // 技能与画像同源：同一个 source fingerprint 同时覆盖手册与路由目录。
+        ...(profile.skills.length > 0 ? { skills: profile.skills } : {}),
         profileFingerprint: profile.sourceFingerprint,
         modelPolicy: cloneModelPolicy(agentClass.modelPolicy),
       };
