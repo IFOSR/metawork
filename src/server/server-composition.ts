@@ -65,6 +65,10 @@ import {
   cleanupProviderCredentials,
 } from '../configuration/index.js';
 import { prepareProductionSecretStore } from '../configuration/production-secret-store.js';
+import { FileSecretStore } from '../configuration/file-secret-store.js';
+import { createAccountSkillResolver } from '../configuration/skill-registry.js';
+import { resolvePreferredProviders } from '../configuration/preferred-provider-resolver.js';
+import { SkillService } from '../management/skill-service.js';
 import {
   SPAN_ROUTING_DEFAULT_TIMEOUT_MS,
   SPAN_ROUTING_SECRET_REFERENCE,
@@ -290,6 +294,22 @@ function localAgentCredentialSources() {
 }
 
 /**
+ * 内置 Skill 包的根目录。
+ *
+ * 发布产物把 `integrations/*` 拷到 `dist/skills/<name>/`；开发态直接读
+ * 源码目录。两个根都扫描，缺失即跳过。
+ *
+ * `applicationRoot` 必须是调用方算好的那个：发布态是 `app/current`，开发态
+ * 是仓库根（见 server-composition 里 applicationRoot 的 fallback）。
+ */
+function resolveBuiltinSkillRoots(applicationRoot: string): string[] {
+  return [
+    join(applicationRoot, 'dist', 'skills'),
+    join(applicationRoot, 'integrations'),
+  ];
+}
+
+/**
  * Applies SecretStore writes for one activation attempt and returns the
  * compensating action. Provider and Span credentials share this transaction so
  * any activation failure restores every touched reference together.
@@ -366,32 +386,6 @@ async function activateConfiguration(
     };
   }
   return toMutationResult(await service.activateDraft(draft.revisionId, baseRevisionId, 'activation'));
-}
-
-/**
- * 可用 Provider 集合 = 已激活配置 ∪ 待激活暂存区。
- *
- * 已激活优先：它是权威事实。暂存区只补"用户填好但还没保存激活"的 Provider，
- * 让需要调用模型的辅助功能在等待激活期间可用。两者都只提供端点与密钥引用，
- * 密钥本体始终留在凭据库。
- */
-async function resolvePreferredProviders(
-  active: Readonly<Record<string, { baseUrl: string; apiKeyRef: string; protocol: string; enabled?: boolean } | undefined>>,
-  pendingStore: PendingProviderStore,
-): Promise<Record<string, { baseUrl: string; apiKeyRef: string; protocol: string; enabled?: boolean }>> {
-  const pending = await pendingStore.read();
-  const merged: Record<string, { baseUrl: string; apiKeyRef: string; protocol: string; enabled?: boolean }> = {};
-  for (const provider of pending) {
-    merged[provider.providerRef] = {
-      baseUrl: provider.baseUrl,
-      apiKeyRef: provider.apiKeyRef,
-      protocol: provider.protocol,
-    };
-  }
-  for (const [providerRef, provider] of Object.entries(active)) {
-    if (provider) merged[providerRef] = provider;
-  }
-  return merged;
 }
 
 async function startWebMode(options: {
@@ -882,7 +876,9 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
           ?? (fact.modelRef ? snapshot.config.models[fact.modelRef]?.providerRef : undefined);
         if (!providerRef) continue;
         const provider = providers[providerRef];
-        if (!provider?.enabled || provider.protocol !== 'openai-compatible') continue;
+        // 只有显式停用的 Provider 才不可用；缺 `enabled` 标记的（本机待激活
+        // 暂存区）仍可参与解析 —— 与 preferred-model-resolver 的判定保持一致。
+        if (!provider || provider.enabled === false || provider.protocol !== 'openai-compatible') continue;
         try {
           assertSecretReference(provider.apiKeyRef);
         } catch {
@@ -1000,10 +996,24 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
       previousSnapshot: () => configurationRepository.getActiveSnapshot(),
     }),
   });
+  const skillSecretStore = new FileSecretStore(accountPaths.secrets);
+  const builtinSkillRoots = resolveBuiltinSkillRoots(applicationRoot);
   const runtimeBindings = createProductionRuntimeBindings({
     snapshot: migratedSnapshot,
     secretStore,
+    // Skill 凭据属于账户级语义（共享实例下不同成员互不串用），
+    // 与机器级 Provider 凭据分开存放。
+    skillSecretStore,
+    skillPackages: createAccountSkillResolver({
+      configRoot: accountPaths.config,
+      builtinRoots: builtinSkillRoots,
+    }),
     getSnapshot: revisionId => configurationRepository.readSnapshot(revisionId),
+  });
+  const skillService = new SkillService({
+    configRoot: accountPaths.config,
+    builtinRoots: builtinSkillRoots,
+    secretStore: skillSecretStore,
   });
   const db = createDatabase(accountPaths.database);
   const meteringServices = createServerMeteringServices(db);
@@ -3408,6 +3418,7 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
             return { configured: false };
           }
         },
+        skills: skillService,
         getSecretStatus: async providerRefs => {
           const status: Record<string, {
             configured: boolean;

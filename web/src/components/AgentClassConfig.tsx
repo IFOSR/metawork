@@ -1,5 +1,7 @@
 import { DEFAULT_AGENT_ROLES } from '../../../src/configuration/default-agent-roles';
+import { useEffect, useState } from 'react';
 import type { HttpClient } from '../api/http';
+import type { SkillView } from '../api/types';
 import { AgentCapabilityProfile } from './AgentCapabilityProfile';
 import { AiActionStatus, type ResponsibilityRewriteFeedback } from './AiActionStatus';
 import type {
@@ -170,7 +172,93 @@ export function AgentClassConfig({
       <div className="agent-route-facts">
         <AgentCapabilityProfile http={http} facts={facts} models={selectedModels} />
       </div>
+
+      {facts.kind === 'executor' && (
+        <SkillSelector
+          http={http}
+          selected={draft.skills}
+          onChange={skills => onChange({ ...draft, skills })}
+        />
+      )}
     </article>
+  );
+}
+
+/**
+ * 技能多选。
+ *
+ * 技能包在设置页的「技能」区块配置凭据；这里只决定这个角色携带哪些。
+ * planner 角色不显示 —— Manager 的 Pi 运行时禁用了 Skill。
+ */
+function SkillSelector(input: {
+  http?: HttpClient | null;
+  selected: string[];
+  onChange: (skills: string[]) => void;
+}) {
+  const { http, selected, onChange } = input;
+  const [skills, setSkills] = useState<SkillView[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!http) return;
+    const controller = new AbortController();
+    void http.listSkills()
+      .then(catalog => {
+        if (controller.signal.aborted) return;
+        setSkills(catalog.skills);
+        setError(null);
+      })
+      .catch(failure => {
+        if (!controller.signal.aborted) setError((failure as Error).message);
+      });
+    return () => controller.abort();
+  }, [http]);
+
+  if (!http) return null;
+  if (error) {
+    return <p className="skill-settings-error" role="alert">{error}</p>;
+  }
+  if (skills.length === 0) {
+    return (
+      <div className="agent-skill-panel">
+        <div className="skill-card-title">
+          <span className="skill-count">技能</span>
+        </div>
+        <p className="skill-card-desc">本机暂无可用技能。可在设置页的「技能」区块添加后回到这里勾选。</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="agent-skill-panel">
+      <div className="skill-card-title">
+        <span className="skill-count">技能</span>
+        <span className="skill-card-note">勾选后，该角色的执行过程可使用对应技能包。</span>
+      </div>
+      <div className="agent-skill-list">
+        {skills.map(skill => {
+          const missing = skill.credentials.some(credential => !credential.configured);
+          return (
+            <label className="agent-skill-option" key={skill.name}>
+              <input
+                type="checkbox"
+                checked={selected.includes(skill.name)}
+                onChange={event => onChange(event.target.checked
+                  ? [...selected, skill.name]
+                  : selected.filter(name => name !== skill.name))}
+              />
+              <span className="agent-skill-body">
+                <span className="skill-card-title">
+                  <code className="skill-name">{skill.name}</code>
+                  {missing && <span className="skill-chip skill-chip-warn">缺少凭据</span>}
+                </span>
+                <span className="skill-card-desc">{skill.description}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

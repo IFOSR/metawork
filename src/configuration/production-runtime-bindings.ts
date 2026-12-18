@@ -3,6 +3,7 @@ import { buildRuntimeConfigurationView } from './projections.js';
 import { resolveRuntimePrivateConfigurationBinding } from './runtime-private-binding-resolver.js';
 import { ATTEMPTS_PER_TASK_BUDGET } from '../core/runtime-limits.js';
 import type { SecretStore } from './secret-store.js';
+import type { SkillPackageResolver } from './skill-package.js';
 import type {
   ConfigurationSnapshot,
   RuntimePrivateConfigurationBinding,
@@ -30,6 +31,10 @@ export interface ProductionRuntimeBindings {
 export function createProductionRuntimeBindings(input: {
   snapshot: ConfigurationSnapshot;
   secretStore: SecretStore;
+  /** Skill 包解析器。缺省时不做 Skill 物化与凭据注入。 */
+  skillPackages?: SkillPackageResolver;
+  /** Skill 凭据的账户级 secret store。缺省时复用 `secretStore`。 */
+  skillSecretStore?: SecretStore;
   getSnapshot?: (revisionId: string) => Promise<ConfigurationSnapshot>;
 }): ProductionRuntimeBindings {
   const snapshots = new Map<string, ConfigurationSnapshot>([[input.snapshot.revisionId, input.snapshot]]);
@@ -77,6 +82,8 @@ export function createProductionRuntimeBindings(input: {
         configuration: buildRuntimeConfigurationView(snapshot),
         authorizedBinding: binding,
         secretStore: input.secretStore,
+        ...(input.skillPackages ? { skillPackages: input.skillPackages } : {}),
+        ...(input.skillSecretStore ? { skillSecretStore: input.skillSecretStore } : {}),
       });
     },
   };

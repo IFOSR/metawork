@@ -34,6 +34,7 @@ import {
 } from '../config-edit';
 import { SpanRoutingSettings } from './SpanRoutingSettings';
 import { MemorySettingsPanel, type MemorySettingsDraft } from './MemorySettingsPanel';
+import { SkillSettingsPanel } from './SkillSettingsPanel';
 import { createMemoryApiClient } from '../api/memory';
 import { ModelConnectionDialog, type NewModelConnectionDraft } from './ModelConnectionDialog';
 import { ExecutorEditorDialog } from './ExecutorEditorDialog';
@@ -344,6 +345,7 @@ function loadRoutingDraft(config: RawRecord): RoutingDraft {
           : 'low',
         primaryUseCases: stringList(agentClass.primaryUseCases),
         avoidUseCases: stringList(agentClass.avoidUseCases),
+        skills: stringList(agentClass.skills),
         executorManualSourceText: typeof asRecord(agentClass.executorManual).sourceText === 'string'
           ? String(asRecord(agentClass.executorManual).sourceText)
           : '',
@@ -838,6 +840,11 @@ export function SettingsPanel({
         responsibility: entry.responsibility.trim(),
         primaryUseCases: entry.primaryUseCases ?? [],
         avoidUseCases: entry.avoidUseCases ?? [],
+        // planner 角色的 skills 由系统固定（Manager 的 Pi 运行时禁用 Skill），
+        // 保留原值不交给用户编辑。
+        ...(facts?.[ref]?.kind === 'planner'
+          ? {}
+          : { skills: entry.skills ?? [] }),
         ...(manualSourceText || current.executorManual
           ? {
               executorManual: {
@@ -2355,6 +2362,13 @@ export function SettingsPanel({
                       disabled={editingDisabled}
                       draftProviders={catalog?.providers}
                       draftModels={catalog?.models}
+                    />
+                  )}
+                  {http && (
+                    <SkillSettingsPanel
+                      api={http}
+                      disabled={editingDisabled}
+                      configurationRevision={revisionId ?? undefined}
                     />
                   )}
                   <section className="runtime-policy-section" aria-labelledby="runtime-policy-heading">

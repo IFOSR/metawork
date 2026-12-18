@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -12,6 +12,7 @@ import {
 } from '../configuration/agent-runtime-renderer.js';
 import { redactSensitiveText } from '../utils/redact-sensitive-text.js';
 import { RuntimeHomeMaterializer } from './runtime-home-materializer.js';
+import { normalizeShellScriptsInDirectory } from '../configuration/skill-script-normalizer.js';
 import { normalizePiUsage } from './pi-usage.js';
 import { PI_PROVIDER_OPTIONS_EXTENSION_SOURCE } from './pi-provider-options.js';
 import {
@@ -131,6 +132,7 @@ export class PiCliDriver implements HarnessDriver {
       homeDirectories: ['.pi/agent/sessions'],
     });
     await this.seedProviderConfig(homePath, input.revisionId, input);
+    await this.materializeSkillPackages(homePath, input.skillPackages);
     const extensionsPath = join(homePath, '.pi', 'agent', 'extensions');
     await mkdir(extensionsPath, { recursive: true, mode: 0o700 });
     await writeFile(join(extensionsPath, 'metawork-provider-options.ts'),
@@ -150,6 +152,38 @@ export class PiCliDriver implements HarnessDriver {
         `export { default } from ${JSON.stringify(stallGuardSource)};\n`, { mode: 0o600 });
     }
     return home;
+  }
+
+  /**
+   * 把 Skill 包物化到 attempt home 的 Pi user scope。
+   *
+   * Pi 在启动时扫描 `<HOME>/.agents/skills/`，把每个包的 name 与
+   * description 注入系统提示（`<available_skills>`），模型据此决定是否
+   * 读取完整说明书。user scope 不需要 project trust 判定。
+   *
+   * 拷贝而不是软链：attempt home 是每次 Attempt 独立的目录，软链会指向
+   * 发布产物或用户目录，绕过 attempt 的资源边界。
+   */
+  private async materializeSkillPackages(
+    homePath: string,
+    skillPackages: RuntimeHomeInput['skillPackages'],
+  ): Promise<void> {
+    if (!skillPackages || skillPackages.length === 0) return;
+    const skillsRoot = join(homePath, '.agents', 'skills');
+    await mkdir(skillsRoot, { recursive: true, mode: 0o700 });
+    for (const pkg of skillPackages) {
+      if (!pkg.rootPath || !pkg.name) continue;
+      const target = join(skillsRoot, pkg.name);
+      await cp(pkg.rootPath, target, { recursive: true, force: true });
+      // The package may come from a user directory with permissive modes.
+      // The attempt home is a Runtime-authorized directory: keep the copy
+      // owner-only so a skill cannot leak into other accounts on the host.
+      await chmod(target, 0o700);
+      // A package authored on Windows (or checked out with autocrlf) carries
+      // CRLF scripts; Linux/macOS shells reject them. Normalize the copy —
+      // never the user's original directory.
+      await normalizeShellScriptsInDirectory(target);
+    }
   }
 
   buildLaunch(input: HarnessLaunchInput): HarnessLaunchSpec {

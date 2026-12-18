@@ -3,6 +3,7 @@ import { UsageRangeError } from '../metering/token-usage-timeline.js';
 import type { ProviderProtocol } from '../configuration/types.js';
 import { OfficialAuthorizationError } from '../authorization/types.js';
 import type { DesktopSessionService } from './desktop-session.js';
+import type { SkillService } from './skill-service.js';
 import type { ClientNotificationPage } from '../gateway/client-notification-feed.js';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { collectNavigationDiagnostics } from '../utils/navigation-diagnostics.js';
@@ -199,6 +200,11 @@ export interface ConfigQuery {
   getSpanCredentialStatus?(): Promise<{ configured: boolean }>;
   /** 查询各 provider 的 secret 是否已配置。 */
   getSecretStatus(providerRefs: string[]): Promise<Record<string, ProviderCredentialStatus>>;
+  /**
+   * 技能管理面：列出可用 Skill、读写 Skill 凭据、测试连通性。
+   * 缺省时设置页的「技能」区块不可用。
+   */
+  skills?: SkillService;
   /** 用存储的密钥调 Provider API 验证有效性；未配置时 valid 为 null。 */
   verifySecret(
     providerRef: string,
@@ -1803,6 +1809,85 @@ export class ManagementServer {
       return;
     }
 
+    if (request.method === 'GET' && url.pathname === '/api/config/skills') {
+      if (!this.deps.configQuery.skills) {
+        this.sendJson(response, 503, { error: 'Skill management unavailable' });
+        return;
+      }
+      this.sendJson(response, 200, await this.deps.configQuery.skills.list());
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/config/skills/credentials') {
+      if (!this.deps.configQuery.skills) {
+        this.sendJson(response, 503, { error: 'Skill management unavailable' });
+        return;
+      }
+      const body = await readRequestBody(request);
+      const credential = typeof body.credential === 'string' ? body.credential.trim() : '';
+      if (!/^[a-z][a-z0-9-]{0,63}$/u.test(credential)) {
+        this.sendJson(response, 400, { error: 'invalid credential' });
+        return;
+      }
+      const value = typeof body.value === 'string' ? body.value : '';
+      this.sendJson(response, 200, await this.deps.configQuery.skills.saveCredential({
+        credential,
+        value,
+      }));
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/config/skills/verify') {
+      if (!this.deps.configQuery.skills) {
+        this.sendJson(response, 503, { error: 'Skill management unavailable' });
+        return;
+      }
+      const body = await readRequestBody(request);
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (!/^[a-z0-9-]{1,64}$/u.test(name)) {
+        this.sendJson(response, 400, { error: 'invalid skill name' });
+        return;
+      }
+      this.sendJson(response, 200, await this.deps.configQuery.skills.verify({ name }));
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/config/skills/user') {
+      if (!this.deps.configQuery.skills) {
+        this.sendJson(response, 503, { error: 'Skill management unavailable' });
+        return;
+      }
+      const body = await readRequestBody(request);
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const path = typeof body.path === 'string' ? body.path.trim() : '';
+      try {
+        this.sendJson(response, 200, await this.deps.configQuery.skills.registerUserSkill({
+          name,
+          path,
+        }));
+      } catch (error) {
+        this.sendJson(response, 400, {
+          error: error instanceof Error ? error.message : 'invalid skill registration',
+        });
+        return;
+      }
+      return;
+    }
+
+    if (request.method === 'DELETE' && url.pathname === '/api/config/skills/user') {
+      if (!this.deps.configQuery.skills) {
+        this.sendJson(response, 503, { error: 'Skill management unavailable' });
+        return;
+      }
+      const name = (url.searchParams.get('name') ?? '').trim();
+      if (!/^[a-z0-9-]{1,64}$/u.test(name)) {
+        this.sendJson(response, 400, { error: 'invalid skill name' });
+        return;
+      }
+      this.sendJson(response, 200, await this.deps.configQuery.skills.unregisterUserSkill(name));
+      return;
+    }
+
     if (request.method === 'GET' && url.pathname === '/api/config/secrets/status') {
       const rawRefs = (url.searchParams.get('providers') ?? '')
         .split(',')
@@ -2196,6 +2281,9 @@ interface RequestBody {
   enabled?: boolean;
   /** 注册邮箱验证码。 */
   code?: string;
+  /** Skill 凭据的逻辑名与值。 */
+  credential?: string;
+  value?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

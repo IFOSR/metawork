@@ -9,6 +9,7 @@ import type {
   ExecutorCapabilityManual,
   ProviderModelDiscoveryResult,
   ProviderCredentialStatus,
+  SkillCatalog,
   AgentReadiness,
   ModelPublicFacts,
   ExecutorManagementView,
@@ -515,6 +516,42 @@ export class HttpClient {
     return this.request('/api/config/secrets/verify', {
       method: 'POST',
       body: JSON.stringify({ providerRef, baseUrl }),
+    });
+  }
+
+  /** 列出可用 Skill 及其凭据配置状态。 */
+  listSkills(): Promise<SkillCatalog> {
+    return this.request<SkillCatalog>('/api/config/skills');
+  }
+
+  /** 保存（或以空值清除）一个 Skill 凭据。 */
+  saveSkillCredential(input: { credential: string; value: string }): Promise<{ ok: boolean }> {
+    return this.request('/api/config/skills/credentials', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  /** 测试某个 Skill 的连通性。 */
+  verifySkill(name: string): Promise<{ ok: boolean; verifiable: boolean; detail: string }> {
+    return this.request('/api/config/skills/verify', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  }
+
+  /** 登记一个用户自带 Skill 目录。 */
+  registerUserSkill(input: { name: string; path: string }): Promise<{ ok: boolean }> {
+    return this.request('/api/config/skills/user', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  /** 移除一个用户自带 Skill 登记。 */
+  unregisterUserSkill(name: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/config/skills/user?name=${encodeURIComponent(name)}`, {
+      method: 'DELETE',
     });
   }
 }

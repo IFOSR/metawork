@@ -124,6 +124,13 @@ export interface RuntimeHomeInput {
    *  the vendored Planner CLI denies `--provider`/`--model` client flags. */
   providerRef?: string;
   modelId?: string;
+  /**
+   * Skill 包物化清单。每个条目被拷贝到 `<homePath>/.agents/skills/<name>/`。
+   *
+   * 落在 Pi 的 user scope（`~/.agents/skills`）而不是项目 scope：user scope
+   * 不需要 project trust 判定，而 attempt home 已在 Runtime 授权目录内。
+   */
+  skillPackages?: readonly { name: string; rootPath: string }[];
 }
 
 export interface MaterializedRuntimeHome {

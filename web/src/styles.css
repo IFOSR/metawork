@@ -9662,3 +9662,370 @@ html[data-platform='desktop'] .workspace-header { column-gap: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .usage-chart-panel, .usage-summary { transition: none; }
 }
+
+/* ─── 技能区块 ───
+   技能是自包含的能力包。这套样式沿用设置页既有的卡片语言（圆角 11px、
+   1px 边框、抬升背景），但把「包」这个概念表达出来：名称走等宽字体，
+   状态走 chip，凭据区从卡片主体里退一层。 */
+
+.skill-settings {
+  display: grid;
+  gap: 14px;
+}
+
+.skill-settings-heading {
+  align-items: flex-end;
+  margin-bottom: 2px;
+}
+
+.skill-count {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.skill-settings-error {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--status-danger) 45%, var(--line-subtle));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--status-danger) 10%, transparent);
+  color: var(--status-danger);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.skill-settings-empty {
+  margin: 0;
+  padding: 22px 16px;
+  border: 1px dashed var(--line-subtle);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.skill-list {
+  display: grid;
+  gap: 12px;
+}
+
+.skill-card {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 11px;
+  background: var(--surface-panel);
+}
+
+.skill-card:hover {
+  border-color: color-mix(in srgb, var(--focus-ring) 32%, var(--line-subtle));
+}
+
+.skill-card-head {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-card-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.skill-name {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.skill-card-desc {
+  margin: 0;
+  max-width: 78ch;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.skill-card-desc code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.skill-chip {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.skill-chip-quiet {
+  opacity: 0.75;
+}
+
+.skill-chip-local {
+  border-color: color-mix(in srgb, var(--focus-ring) 45%, var(--line-subtle));
+  color: var(--accent);
+}
+
+.skill-chip-ok {
+  border-color: color-mix(in srgb, var(--status-success) 45%, var(--line-subtle));
+  color: var(--status-success);
+}
+
+.skill-chip-warn {
+  border-color: color-mix(in srgb, var(--status-warning) 45%, var(--line-subtle));
+  color: var(--status-warning);
+}
+
+.skill-credentials {
+  display: grid;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 9px;
+  background: var(--surface-raised);
+}
+
+.skill-credential {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.skill-credential-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.skill-credential-var {
+  color: var(--text-secondary);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.skill-credential-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 460px) auto auto;
+  align-items: center;
+  justify-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.skill-credential-input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 7px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.skill-credential-input::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.75;
+}
+
+.skill-credential-input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.skill-card-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.skill-card-note {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+/* 「测试连接」是次要操作，用轻量文字按钮，不与凭据的「保存」抢权重。 */
+.skill-link-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.skill-link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.skill-link-button:disabled {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.skill-verify {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.skill-verify-ok {
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+  color: var(--status-success);
+}
+
+.skill-verify-bad {
+  background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+  color: var(--status-danger);
+}
+
+.skill-card-add {
+  border-style: dashed;
+  background: transparent;
+}
+
+.skill-card-add:hover {
+  border-color: var(--line-subtle);
+}
+
+.skill-add-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 11px;
+}
+
+.skill-add-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-add-field > span {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.skill-rejections {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.skill-rejections summary {
+  cursor: pointer;
+}
+
+.skill-rejections ul {
+  display: grid;
+  gap: 6px;
+  margin: 9px 0 0;
+  padding-left: 18px;
+}
+
+.skill-rejections li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skill-rejections code {
+  color: var(--text-primary);
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .skill-add-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .skill-credential-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 智能体编辑面板里的技能多选 */
+.agent-skill-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 13px 14px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  background: var(--surface-panel);
+}
+
+.agent-skill-panel .skill-card-title {
+  gap: 9px;
+}
+
+.agent-skill-panel .skill-count {
+  border-color: color-mix(in srgb, var(--focus-ring) 40%, var(--line-subtle));
+  color: var(--accent);
+}
+
+.agent-skill-list {
+  display: grid;
+  gap: 7px;
+}
+
+.agent-skill-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+
+.agent-skill-option:hover {
+  border-color: color-mix(in srgb, var(--focus-ring) 32%, var(--line-subtle));
+}
+
+.agent-skill-option:has(input:checked) {
+  border-color: color-mix(in srgb, var(--focus-ring) 52%, var(--line-subtle));
+  background: color-mix(in srgb, var(--focus-ring) 8%, var(--surface-raised));
+}
+
+.agent-skill-option input[type='checkbox'] {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.agent-skill-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}

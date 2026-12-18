@@ -491,6 +491,11 @@ export type RuntimePrivateConfigurationBinding = Readonly<{
   revisionId: ConfigurationRevisionId;
   bindingFingerprint: string;
   environment?: Readonly<Record<string, string>>;
+  /**
+   * 该 AgentClass 携带的 Skill 包清单。Executor 物化时按此拷贝到
+   * attempt home 的 Pi user scope。
+   */
+  skillPackages?: readonly Readonly<{ name: string; rootPath: string }>[];
 }>;
 
 export type ConfigurationServicePort = Readonly<{

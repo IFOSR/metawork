@@ -8,6 +8,11 @@ import {
   assertSecretReference,
   type SecretStore,
 } from './secret-store.js';
+import {
+  skillCredentialSecretReference,
+  type SkillPackage,
+  type SkillPackageResolver,
+} from './skill-package.js';
 import type {
   AgentClassDefinition,
   RuntimeConfigurationView,
@@ -18,6 +23,19 @@ export interface RuntimePrivateBindingResolverInput {
   configuration: RuntimeConfigurationView;
   authorizedBinding: AuthorizedExecutorBinding;
   secretStore: SecretStore;
+  /**
+   * Skill 包解析器。缺省时不做 Skill 凭据注入 —— 没有 Skill 就没有
+   * 需要注入的环境变量，Executor 照常运行。
+   */
+  skillPackages?: SkillPackageResolver;
+  /**
+   * Skill 凭据的 secret store。缺省时复用 `secretStore`。
+   *
+   * Skill 凭据属于**账户级**语义（共享实例下不同成员互不串用），而
+   * Provider 凭据是机器级。两者分开传入，避免 Skill 凭据落到 Provider
+   * 命名空间或反过来。
+   */
+  skillSecretStore?: SecretStore;
 }
 
 export interface PlannerRuntimeEnvironmentResolverInput {
@@ -81,6 +99,10 @@ export async function resolveRuntimePrivateConfigurationBinding(
 
 
 
+  const skillPackageList = await resolveSkillPackagesForAgentClass({
+    agentClass,
+    skillPackages: input.skillPackages,
+  });
   const environment = Object.freeze({
     ...await resolveProviderEnvironment({
       configuration,
@@ -89,11 +111,20 @@ export async function resolveRuntimePrivateConfigurationBinding(
       secretStore,
     }),
     ...await resolveDeepSeekSearchEnvironment({ configuration, secretStore }),
+    ...await resolveSkillCredentialEnvironment({
+      agentClass,
+      packages: skillPackageList,
+      secretStore: input.skillSecretStore ?? secretStore,
+    }),
   });
   return Object.freeze({
     revisionId: configuration.revisionId,
     bindingFingerprint: authorizedExecutorBindingFingerprint(authorizedBinding),
     environment,
+    skillPackages: skillPackageList.map(pkg => Object.freeze({
+      name: pkg.name,
+      rootPath: pkg.rootPath,
+    })),
     manifest: Object.freeze({
       driverId: harness.driverId,
       protocol: configuration.providers[authorizedBinding.providerRef]!.protocol,
@@ -203,6 +234,67 @@ function isDeepSeekProvider(providerRef: string, baseUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * 解析该 AgentClass 携带的 Skill 包。
+ *
+ * 只处理 executor 类角色：Manager 用的 AnyFusion fork 禁用了 Skill
+ * （`noSkills=true`），给 planner 角色挂 Skill 只会造成误导。
+ */
+async function resolveSkillPackagesForAgentClass(input: {
+  agentClass: AgentClassDefinition;
+  skillPackages?: SkillPackageResolver;
+}): Promise<SkillPackage[]> {
+  if (input.agentClass.kind !== 'executor') return [];
+  const skillNames = input.agentClass.skills;
+  if (skillNames.length === 0) return [];
+  if (!input.skillPackages) return [];
+  try {
+    return await input.skillPackages.resolveSkillPackages(skillNames);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 解析该 AgentClass 携带的 Skill 所声明的凭据，注入 Executor 环境变量。
+ *
+ * 规则：
+ * - 逻辑凭据名按规则化映射落到账户级 `internal/<name>` 槽位；Skill 包
+ *   没有指定目标槽位的能力。
+ * - 声明了字面 `value` 的变量先用字面值；用户在设置页保存的 secret
+ *   覆盖字面值（设置页是权威来源）。
+ * - 凭据缺失不是绑定错误：变量不注入，Skill 脚本自行报告未配置。这与
+ *   DeepSeek 搜索凭据的处理一致 —— 不因为一个可选凭据缺失就让整个
+ *   Attempt 失败。
+ */
+async function resolveSkillCredentialEnvironment(input: {
+  agentClass: AgentClassDefinition;
+  packages: readonly SkillPackage[];
+  secretStore: SecretStore;
+}): Promise<Readonly<Record<string, string>>> {
+  if (input.packages.length === 0) return {};
+
+  const environment: Record<string, string> = {};
+  for (const pkg of input.packages) {
+    for (const declaration of pkg.credentials) {
+      if (declaration.value !== undefined) {
+        environment[declaration.envVar] = declaration.value;
+      }
+      if (!declaration.credential) continue;
+      try {
+        const reference = skillCredentialSecretReference(declaration.credential);
+        const value = (await input.secretStore.get(reference)).trim();
+        if (value) {
+          environment[declaration.envVar] = value;
+        }
+      } catch {
+        // 凭据未配置或不可读：保留字面默认值；没有默认值则不注入该变量。
+      }
+    }
+  }
+  return Object.freeze(environment);
 }
 
 /** Search/Fetch live beside `/v1` on the provider endpoint. */

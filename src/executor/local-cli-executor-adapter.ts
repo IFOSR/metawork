@@ -180,6 +180,9 @@ export class LocalCliExecutorAdapter implements ExecutorAdapter {
         evidenceToolsAvailable: Boolean(input.context.evidenceTools.binding),
         providerRef: this.authorizedBinding.providerRef,
         modelId: this.modelId,
+        ...(this.runtimeBinding.skillPackages?.length
+          ? { skillPackages: this.runtimeBinding.skillPackages }
+          : {}),
         ...(this.executorAffordances
           ? { executorAffordances: this.executorAffordances }
           : {}),
@@ -468,6 +471,9 @@ export class LocalCliExecutorAdapter implements ExecutorAdapter {
         environment: this.runtimeBinding.environment ?? {},
         providerRef: this.authorizedBinding.providerRef,
         modelId: this.modelId,
+        ...(this.runtimeBinding.skillPackages?.length
+          ? { skillPackages: this.runtimeBinding.skillPackages }
+          : {}),
       });
       const launch = this.driver.buildLaunch({
         prompt: input.prompt,

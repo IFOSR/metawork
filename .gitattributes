@@ -2,3 +2,13 @@ docker/*.sh text eol=lf
 setup.sh text eol=lf
 anyfusion.sh text eol=lf
 *.patch text eol=lf
+
+# Shell scripts must stay LF on every platform. Git for Windows ships
+# `core.autocrlf=true`, which also rewrites line endings on Linux checkout —
+# a CRLF script breaks dash ("set: illegal option -", "command not found" on
+# an empty line). Release targets are Linux and macOS only, so force LF here
+# instead of normalizing at every consumer.
+*.sh text eol=lf
+
+# Skill packages carry their own scripts and references; keep them LF too.
+integrations/** text eol=lf

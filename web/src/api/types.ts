@@ -198,6 +198,30 @@ export interface ProviderCredentialStatus {
   credentialFingerprint?: string;
 }
 
+/** 一个 Skill 需要的凭据在设置页的呈现。 */
+export interface SkillCredentialView {
+  credential: string;
+  envVar: string;
+  configured: boolean;
+  hasDefault: boolean;
+}
+
+/** 设置页看到的 Skill 条目。 */
+export interface SkillView {
+  name: string;
+  description: string;
+  origin: 'builtin' | 'user';
+  path?: string;
+  credentials: SkillCredentialView[];
+  verifiable: boolean;
+}
+
+/** 技能目录。 */
+export interface SkillCatalog {
+  skills: SkillView[];
+  rejections: { rootPath: string; reason: string }[];
+}
+
 export type AgentReadinessStatus = 'checking' | 'installed' | 'missing' | 'broken';
 
 export interface AgentReadiness {

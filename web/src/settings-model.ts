@@ -60,6 +60,8 @@ export interface AgentClassRoutingDraft {
   minimumQualityTier: 'low' | 'medium' | 'high';
   primaryUseCases: string[];
   avoidUseCases: string[];
+  /** 该角色携带的技能包名（对应 config.yaml 的 AgentClass.skills）。 */
+  skills: string[];
   executorManualSourceText: string;
 }
 
