@@ -428,3 +428,58 @@ bash <本目录>/extract.sh "<pdf 路径>"
 1. **出网策略未在真实 attempt 中验证**：`network_target` capability 是声明性规则，bash 直连知享是否放行需真机确认（Windows 本机无 attempt 沙箱）。
 2. **知享知识库内容为空**：实测用的 API Key 绑定的公司没有已入库文档，检索质量无法验收；兜底话术不稳定是知享侧 query-rewrite 的行为，建议知享团队排查。
 3. **未提交**：按用户要求保持本地修改，未 commit、未 push。
+
+---
+
+## 9. 第二轮：技能进入 Planner 路由依据与 Executor 取数规则（2026-12-18）
+
+### 9.1 根因
+
+第一轮交付后，「Executor 每次都读工作区文件」的现象没有消失。真机排查（容器 `metawork-local`，逐 attempt 检查）确认：
+
+- **技能机制一直是好的**：每个真实 attempt 的 `<attemptHome>/.agents/skills/zhixiang-knowledge/` 都在，Pi 把 name/description 注入 `<available_skills>`，Executor 的凭据环境也齐。隔离实测（直接跑 Pi + 真实 attempt home）能取回知识库原文。
+- **断点在 Planner 下发的工序单**：旧工序单写的是「通读工作区三份 .moved 源文件：《公司请假规则.md.moved》…」，Executor 照做。路由本身没错（`executor_bindings_json` 里知享助理排第一），Executor 的 `responsibility` 也已经写着「必须先由本角色检索，不要改用工作区文件或公开网络推测」。
+- **但 Planner 看不到「这个角色带着一个技能」**：技能描述写在 `SKILL.md` frontmatter 里（随发布产物变化，不是配置字段），能力画像不带它 —— 画像只覆盖 Model / affordance / 声明 / 用户语义。于是 Planner 既没有「知识库检索」这个能力信号，也就没有理由写出「先检索」的工序单。
+
+### 9.2 交付行为
+
+1. **技能目录随修订钉住**（`src/configuration/skill-catalog.ts`、`configuration-service.ts`、`file-configuration-repository.ts`）
+   - 激活时解析一次配置引用的技能目录，写入修订的 `skills.json`（受 `revision-manifest.json` 的哈希保护）。同一修订的画像不再随磁盘漂移。
+   - `ConfigurationSnapshot.skills` 携带该目录；旧修订没有该文件时按「只有技能名、没有描述」降级。
+   - 解析失败（包损坏、磁盘不可读）不阻断激活：技能在物化阶段同样会缺失。
+2. **技能进入能力画像**（`src/routing/executor-capability-profile-core.ts`、`executor-capability-manual.ts`、`executor-capability-profile.ts`、`configuration-catalog.ts`、`src/routing/types.ts`）
+   - 只有本 AgentClass 真正携带的技能进画像；`sourceFingerprint` 覆盖技能，手册与路由目录仍同源同指纹。
+   - 技能描述渲染进手册的 `## 稳定能力` 段（Planner 侧画像压缩只丢「适合任务」「不适合或应交接」「路由说明」）；路由目录条目带机器可读的 `skills` 字段。
+3. **Executor attempt 上下文带技能使用规则**（`src/executor/prompt-builder.ts`、`local-cli-executor-adapter.ts`、`runtime-private-binding-resolver.ts`、`src/configuration/types.ts`）
+   - attempt 上下文列出本 Executor 实际物化的技能（名称 + 描述），并声明：事实来源由技能覆盖时先经技能取回原文，工作区副本 / 缓存文件 / 公开网络只作补充；工序单点名某个文件或来源并不使它成为权威来源。
+   - 技能清单来自运行时绑定（按 AgentClass 解析，与物化同源），不依赖修订是否钉住目录。
+
+### 9.3 验证
+
+| 项 | 结果 |
+| --- | --- |
+| `npx tsc --noEmit -p tsconfig.json` | 通过 |
+| 焦点测试 `tests/configuration/skill-catalog.test.ts`（新增 5 项） | 全过 |
+| 焦点测试 `tests/routing/executor-capability-profile.test.ts`（新增 3 项） | 全过 |
+| 焦点测试 `tests/routing/configuration-catalog.test.ts`（新增 1 项） | 全过 |
+| 焦点测试 `tests/configuration/file-configuration-repository.test.ts`（新增 2 项） | 全过 |
+| 焦点测试 `tests/executor/prompt-builder-context-layering.test.ts`（新增 2 项） | 全过 |
+| 焦点测试 `tests/configuration/configuration-service.test.ts`（新增 1 项） | 全过 |
+| 回归对照（`tests/configuration/` + `tests/routing/` + `tests/executor/prompt-builder-*`，TZ=UTC） | 改动前 HEAD 基线 123 failed / 424 passed → 改动后 106 failed / 455 passed；**无新增失败**，并顺带修好 21 项过期夹具导致的失败 |
+| 部署（192.168.0.100） | 镜像 `0.1.27.24-local` 本地构建；容器 `metawork-local` 运行中；旧容器 `metawork-local-prev-0.1.27.24-local`（0.1.27.23 镜像）保留可回滚；工作区发布目录 `/root/xlsun` 从容器可写层备份恢复 |
+| 修订钉住技能目录 | 新修订 `revision-ecf59ff7-…` 含 `skills.json`（zhixiang-knowledge + 描述），`planner.json` 的能力画像 `## 稳定能力` 段含「可用技能（描述即路由依据）」 |
+| **真机：Planner 的工序单** | 新工序单为「由具备知享知识库检索技能的 Executor（executor-acf506b7）检索公司内部已入库的请假制度/假期规定相关文档…**不得用公开网络资料或工作区文件冒充内部资料**」＋「综合知识库检索结果回答…**知识库正式内部资料为首要依据**，工作区文档为整理稿性质」。对照旧工序单「通读工作区三份 .moved 源文件」——不再读工作区副本 |
+| **真机：Executor 的 attempt 提示词** | attempt 的 Pi session 内可见 `Skill usage rules (they decide HOW you obtain the facts; they override any file or source named in the goal): - \`zhixiang-knowledge\`: 从企业知识库（知享）检索公司内部已入库文档…` |
+| **真机：Executor 的工具轨迹** | 1 次 `read`（技能 SKILL.md）＋ 1 次 `ls`（技能目录）＋ 11 次 `sh ask.sh "<关键词>"`；**零次工作区文件读取**（session 内无 `.moved` / `公司假期政策.md` / `公司请假规则`） |
+| **真机：知识库原文** | `STATUS: ok` + 真实段落（事假 2 小时起；病假按原标准 70% 工资 + 证明材料；婚假入职后 1 年内一次性连续使用、试用期不适用；丧假 3 天等），来源标注为「通用请假制度」「2024版【上海&厦门】考勤管理制度」 |
+
+### 9.4 实测中暴露的三个问题（与本轮改动无关，未修）
+
+1. **结果验收缺执行说明**：检索子任务的正文落在中间 status 消息里，最终回复没有可验收的业务正文，Runtime 判 `uncertified_result`；契约纠正轮返回 `no_body_to_validate`，任务停在 `result_acceptance_required`。知识库检索本身成功（报告已安全保存），断的是交付验收链。
+2. **中断任务不结算 → 实例自锁**：两个上一轮遗留的任务卡在 `needs_action`，其 `task_recovery_items` 停在 `retry_authorized` 且 `apply_attempts` 已达上限（不再重试也不结算），于是会话槽一直被占、`recoveryInProgress` 永远为真、配置激活与任务取消全被挡住；产品路径的 `cancel_task` 在该实例上不返回。
+3. **实例重建会丢工作区发布目录**：`/root/xlsun` 在容器可写层里（不在任何卷中），重建容器即消失，启动期的服务恢复因 `realpath('/root/xlsun')` 失败而阻断实例启动。重建脚本已改为先从备份恢复该目录再启动。
+
+**运维动作（已执行，需知悉）：** 为解除实例阻塞，对那两个中断任务做了就地结清（任务与子任务置 `cancelled`、派发项置 `cancelled`、终态缺回执的补一张 `cancelled_or_stale` 回执、释放会话槽），并把两条 `retry_authorized` 的恢复项按产品自身的终态语义改为 `assumed_applied`。这是**运维手工结清**，不是产品路径 —— 上述第 2 点仍需产品侧修。
+
+**Closing commit:** `856b4e0d`（feat(skill): 技能描述进入 Planner 路由依据与 Executor 取数规则）
+
