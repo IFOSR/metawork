@@ -115,7 +115,7 @@ const SubtaskSchema = z.object({
     'edit: the subtask primarily delivers workspace/file changes; report: the subtask primarily delivers a report or answer. Both delivery kinds may create ordinary user-space files while executing.',
   ),
   fileOutputs: z.array(z.string().min(1).max(500).refine(isValidFileOutput, 'Use a safe workspace-relative file path or dedicated directory ending in /')).max(100).describe(
-    'Required final file deliveries only. Use [] for answers, external actions and code edits without downloadable files. Otherwise list relative file paths, or dedicated output directories ending in /. Never add a report/log file just to prove an action. Every entry must have an existing regular file; temporary files outside these paths are not delivered.',
+    'The files this subtask DELIVERS. Name every concrete deliverable it writes — a generated document, a report file, a spreadsheet, a script. A written document is a file delivery, not an "answer": the empty list is only for work whose entire result is the final message and which produces no file. Use [] for such answers, for external actions, and for code edits without downloadable files. Otherwise list relative file paths, or dedicated output directories ending in /. Never add a report/log file just to prove an action. Every entry must have an existing regular file; temporary files outside these paths are not delivered. An undeclared deliverable is published into the Workspace but never registered as an artifact, so the user cannot preview or download it.',
   ),
   acceptance: z.array(AcceptanceSchema).min(1).max(12),
   riskLevel: z.enum(RISK_LEVEL_VALUES),

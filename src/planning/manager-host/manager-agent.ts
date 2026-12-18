@@ -410,6 +410,7 @@ export function renderTurnPrompt(input: ManagerTurnInput): string {
     // the result back. Rendering a 只读/可写 label here made the Manager refuse
     // or ask the user for write permission (2026-11-11).
     'execution writes: the Executor commits in this Conversation\'s Git worktree and the Runtime merges the result back into the Workspace; declare file work with workspaceEffect/fileOutputs and workspaceIntent.',
+    'fileOutputs names the files a subtask delivers: list every concrete deliverable it writes (a generated document, a report file, a script). A written document is a file delivery, not an answer; an undeclared deliverable reaches the Workspace but is never registered as an artifact, so the user cannot preview or download it.',
     `permission profile: ${input.permissionProfileRef}`,
     `configuration revision: ${input.configurationRevision}`,
     `active tools: ${input.tools.join(', ') || '(none)'}`,
