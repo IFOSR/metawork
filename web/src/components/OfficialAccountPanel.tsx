@@ -1,3 +1,4 @@
+import { randomUuid } from '../utils/uuid';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { establishWebSession } from '../auth';
@@ -190,14 +191,14 @@ export function OfficialAccountPanel({ onStatus }: { onStatus: (status: Official
   };
   const choosePlan = (plan: Plan) => act(async () => {
     if (plan.plan === 'trial') {
-      const key = orderKeys.current.get(plan.plan) ?? crypto.randomUUID();
+      const key = orderKeys.current.get(plan.plan) ?? randomUuid();
       orderKeys.current.set(plan.plan, key);
       const order = await request<{ orderId: string; status: string; amountCny: string }>('orders', { plan: plan.plan, idempotencyKey: key });
       orderKeys.current.delete(plan.plan);
       setMessage(order.status === 'confirmed' ? '7 天试用已开通。' : `订单 ${order.orderId} 已创建。`);
       return;
     }
-    const key = orderKeys.current.get(plan.plan) ?? crypto.randomUUID();
+    const key = orderKeys.current.get(plan.plan) ?? randomUuid();
     orderKeys.current.set(plan.plan, key);
     const order = await request<{ orderId: string; status: string; amountCny: string }>('orders', { plan: plan.plan, idempotencyKey: key });
     orderKeys.current.delete(plan.plan);

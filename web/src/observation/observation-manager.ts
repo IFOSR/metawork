@@ -1,3 +1,5 @@
+import { randomUuid } from '../utils/uuid';
+import { sha256HexAsync } from '../utils/sha256';
 import type { ConversationObservationFrame } from '../../../src/gateway/conversation-observation-contract';
 import type { ConversationReadBaseline } from '../../../src/session/conversation-read-types';
 import { ConversationEntityStore } from './conversation-store';
@@ -26,7 +28,7 @@ export class ObservationManager {
     const existing = this.observations.get(conversationId);
     if (existing) { existing.references++; return this.release(existing); }
     if (this.observations.size >= 8) throw new Error('observation_limit');
-    const observation: Observation = { id: crypto.randomUUID(), conversationId,
+    const observation: Observation = { id: randomUuid(), conversationId,
       release: this.store.retain(conversationId), tail: Promise.resolve(), queuedBytes: 0, references: 1, resetAttempts: 0, lastReset: 0 };
     this.observations.set(conversationId, observation);
     if (this.online) this.observe(observation);
@@ -53,14 +55,14 @@ export class ObservationManager {
       for (const observation of this.observations.values()) {
         if (observation.retry) clearTimeout(observation.retry);
         if (observation.timeout) clearTimeout(observation.timeout);
-        observation.id = crypto.randomUUID(); observation.transfer = undefined; observation.queuedBytes = 0;
+        observation.id = randomUuid(); observation.transfer = undefined; observation.queuedBytes = 0;
       }
       this.store.disconnected(); return;
     }
     for (const observation of this.observations.values()) {
       if (observation.retry) clearTimeout(observation.retry);
       if (observation.timeout) clearTimeout(observation.timeout);
-      observation.id = crypto.randomUUID(); observation.transfer = undefined;
+      observation.id = randomUuid(); observation.transfer = undefined;
       observation.queuedBytes = 0; observation.tail = Promise.resolve();
       this.observe(observation);
     }
@@ -108,8 +110,11 @@ export class ObservationManager {
       const encoded = Array.from({ length: transfer.count }, (_, index) => transfer.parts.get(index)!).join('');
       const body = Uint8Array.from(atob(encoded), value => value.charCodeAt(0));
       if (body.byteLength !== transfer.byteLength) throw new Error('baseline_length_mismatch');
-      const digest = await crypto.subtle.digest('SHA-256', body);
-      const hash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+      // `crypto.subtle` 只在安全上下文可用；明文 HTTP 访问时它整个不存在，
+      // 基线校验会抛错 → 基线加载失败 → 增量补丁因没有 cursor 全部被判
+      // reset → 实时更新永远不生效（只有刷新页面靠 HTTP 拉取才看得到）。
+      // 降级实现保留完整性校验本身，不削弱协议。
+      const hash = await sha256HexAsync(body);
       if (hash !== transfer.hash) throw new Error('baseline_hash_mismatch');
       if (observation.id !== id || this.observations.get(frame.conversationId) !== observation) return;
       const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as ConversationReadBaseline;
@@ -158,7 +163,7 @@ export class ObservationManager {
     if (observation.retry) clearTimeout(observation.retry);
     if (observation.timeout) clearTimeout(observation.timeout);
     this.send({ type: 'unobserve', observationId: observation.id });
-    observation.id = crypto.randomUUID(); observation.transfer = undefined;
+    observation.id = randomUuid(); observation.transfer = undefined;
     observation.queuedBytes = 0;
     if (Date.now() - observation.lastReset > 60_000) observation.resetAttempts = 0;
     observation.lastReset = Date.now();

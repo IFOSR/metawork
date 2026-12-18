@@ -1,3 +1,4 @@
+import { randomUuid } from '../utils/uuid';
 import DOMPurify from 'dompurify';
 import { MAX_DOCUMENT_PREVIEW_BYTES, type DocumentPreviewFormat } from '../../../src/delivery/document-preview-format';
 import './document-viewer.css';
@@ -182,7 +183,7 @@ function argb(value?: string): string { return value && /^(?:[0-9a-f]{2})?[0-9a-
 
 function localImage(reference: string): Promise<string | null> {
   return new Promise(resolve => {
-    const requestId = crypto.randomUUID();
+    const requestId = randomUuid();
     const finish = (content: string | null) => { clearTimeout(timer); window.removeEventListener('message', receive); resolve(content); };
     const receive = (event: MessageEvent) => {
       if (event.source === parent && event.origin === location.origin

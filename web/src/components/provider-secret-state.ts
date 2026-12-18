@@ -1,4 +1,5 @@
 import type { ProviderCredentialStatus } from '../api/types';
+import { sha256HexAsync } from '../utils/sha256';
 
 export type ProviderSecretState = 'unknown' | 'missing' | 'configured';
 
@@ -67,9 +68,12 @@ export async function currentProviderIdentityKey(provider: {
 
 export async function fingerprintProviderCredential(value: string): Promise<string | undefined> {
   const normalized = value.trim();
-  if (!normalized || typeof crypto === 'undefined' || !crypto.subtle) return undefined;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
-  return `sha256:${Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')}`;
+  if (!normalized) return undefined;
+  // `crypto.subtle` 只在安全上下文可用；明文 HTTP 访问时退回纯 JS 实现，
+  // 避免凭据指纹在非安全上下文下静默失效（那样 Provider 身份 key 会退化成
+  // 明文依赖，Key 一改身份就变）。
+  const digest = await sha256HexAsync(new TextEncoder().encode(normalized));
+  return `sha256:${digest}`;
 }
 
 export function resolveProviderSecretReference(

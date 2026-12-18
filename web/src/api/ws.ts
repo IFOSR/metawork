@@ -1,3 +1,4 @@
+import { randomUuid } from '../utils/uuid';
 import type { GatewayWorkspaceMergeCommand } from '../../../src/gateway/client-protocol';
 import type { CommandReceipt } from '../../../src/gateway/command-admission';
 import type { PendingResultIdentity } from '../../../src/task/safe-result-identity';
@@ -263,7 +264,7 @@ export class WsClient {
 
   query<T>(conversationId: string, command: Extract<ConversationCommand, { kind: 'get_task_view' | 'get_query_bill_for_turn' | 'get_query_bill' | 'get_quota_guidance' | 'complete_command' }>): Promise<T> {
     if (this.queries.size >= 16) return Promise.reject(new Error('query_limit'));
-    const id = `query_${crypto.randomUUID()}`;
+    const id = `query_${randomUuid()}`;
     return new Promise<T>((resolve, reject) => {
       const timer = window.setTimeout(() => { this.queries.delete(id); reject(new Error('query_timeout')); }, 15_000);
       this.queries.set(id, { resolve: value => resolve(value as T), reject, timer });
@@ -275,7 +276,7 @@ export class WsClient {
 
   workspaceCommand(command: GatewayWorkspaceMergeCommand): Promise<NonNullable<CommandReceipt['workspaceMerge']>> {
     if (this.queries.size >= 16) return Promise.reject(new Error('query_limit'));
-    const requestId = `workspace_${crypto.randomUUID()}`;
+    const requestId = `workspace_${randomUuid()}`;
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => { this.queries.delete(requestId); reject(new Error('command_status_unknown')); }, 30_000);
       this.queries.set(requestId, {resolve: value => resolve(value as NonNullable<CommandReceipt['workspaceMerge']>), reject, timer});
@@ -297,7 +298,7 @@ export class WsClient {
     command: Extract<ConversationCommand, { kind: 'cancel_turn' | 'cancel_task' | 'permission_resolution_v2' | 'accept_task_result' | 'retry_task_attempt' }>,
     accepted: () => void): Promise<{ status: string; reason?: string }> {
     if (this.controls.size >= 16) return Promise.reject(new Error('command_limit'));
-    const requestId = `control_${crypto.randomUUID()}`;
+    const requestId = `control_${randomUuid()}`;
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => {
         this.controls.delete(requestId); reject(new Error('command_status_unknown'));
@@ -309,7 +310,7 @@ export class WsClient {
     });
   }
 
-  sendCommand(conversationId: string, command: ConversationCommand, requestId = `req_${crypto.randomUUID()}`): string | null {
+  sendCommand(conversationId: string, command: ConversationCommand, requestId = `req_${randomUuid()}`): string | null {
     if (!conversationId.trim()) return null;
     const input = command.kind === 'user_message' || command.kind === 'slash_command';
     if (input && this.unconfirmedInputs.size >= 64) return null;

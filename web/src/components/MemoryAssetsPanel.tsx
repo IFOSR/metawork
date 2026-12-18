@@ -365,8 +365,13 @@ export function MemoryAssetsPanel({ api, onOpenSettings, configurationRevision }
                 <span className="memory-badge" data-enabled={currentDetail.enabled}>{currentDetail.enabled ? '可使用' : '已停用'}</span>
               </div>
               <div className="memory-full-content"><MarkdownContent value={currentDetail.content} /></div>
-              <button type="button" className="ghost-button" onClick={() => { void navigator.clipboard.writeText(currentDetail.content)
-                .then(() => setNotice('已复制全文')).catch(() => setDetailError('复制失败，请选中正文后复制。')); }}>复制全文</button>
+              <button type="button" className="ghost-button" onClick={() => {
+                // `navigator.clipboard` 只在安全上下文可用；明文 HTTP 访问时它是
+                // undefined，直接调用会抛 TypeError。
+                if (!navigator.clipboard) { setDetailError('当前访问方式不支持一键复制，请选中正文后复制。'); return; }
+                void navigator.clipboard.writeText(currentDetail.content)
+                  .then(() => setNotice('已复制全文')).catch(() => setDetailError('复制失败，请选中正文后复制。'));
+              }}>复制全文</button>
               <div className="memory-detail-rule" />
               <label className="memory-usage-toggle"><span>允许在相关任务中使用</span><input type="checkbox" role="switch"
                 checked={currentDetail.enabled} disabled={detailBusy} onChange={() => { void mutate(currentDetail, 'toggle'); }} /></label>
