@@ -1,5 +1,6 @@
 import type { ContextRef, WorkGraphProposal, WorkGraphSubtask } from './types.js';
 import { isValidFileOutput } from './file-outputs.js';
+import { SKILL_NAME_PATTERN } from '../routing/types.js';
 
 export const WORK_GRAPH_KEY_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
 
@@ -21,6 +22,7 @@ export type WorkGraphViolationCode =
   | 'invalid_key'
   | 'mergeable_same_agent_chain'
   | 'missing_entry_node'
+  | 'required_skills_invalid'
   | 'self_dependency'
   | 'too_many_context_refs'
   | 'unknown_dependency'
@@ -108,6 +110,15 @@ function validateSubtaskContract(
         capability === 'image-generation' || capability === 'image-editing'))) {
       violations.push(violation('file_outputs_invalid', [subtask.id], `${base}.fileOutputs`,
         'fileOutputs must contain unique safe relative paths; image tasks require file delivery'));
+    }
+  }
+  if (subtask.requiredSkills !== undefined) {
+    const skills = subtask.requiredSkills;
+    if (skills.length > 8
+      || skills.some(name => !SKILL_NAME_PATTERN.test(name))
+      || new Set(skills).size !== skills.length) {
+      violations.push(violation('required_skills_invalid', [subtask.id], `${base}.requiredSkills`,
+        'requiredSkills must contain unique Skill names (lowercase letters, digits and hyphens)'));
     }
   }
   if (subtask.contextRefs.length > 12) {

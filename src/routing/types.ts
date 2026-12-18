@@ -1,8 +1,27 @@
 import type {
   HarnessExecutionProtocolId,
   ModelCapability,
-  SkillDescriptor,
 } from '../configuration/types.js';
+
+/**
+ * 一个 Skill 的可路由事实。
+ *
+ * 描述是 Skill 包的 frontmatter（做什么、何时用），是模型唯一的路由依据。
+ * 它定义在路由层：Skill 属于路由语义，配置层从这里引用（方向单一）。
+ */
+export interface SkillDescriptor {
+  readonly name: string;
+  readonly description: string;
+}
+
+/**
+ * Skill 名称规则，与 Pi 的 `validateName` 保持一致。
+ *
+ * 这是 Skill 名的唯一权威规则：包的 frontmatter、用户登记的目录、以及工序单
+ * 声明的必需 Skill 都必须匹配它，否则同一个名字在不同入口有不同的判定。
+ * 定义在路由层，让配置层、工作图结构层与 Planner schema 共用一份。
+ */
+export const SKILL_NAME_PATTERN = /^[a-z0-9-]{1,64}$/u;
 
 export const ROUTING_CAPABILITY_IDS = [
   'current-web-research',

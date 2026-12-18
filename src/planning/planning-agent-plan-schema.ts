@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ROUTING_CAPABILITY_IDS } from '../routing/types.js';
+import { ROUTING_CAPABILITY_IDS, SKILL_NAME_PATTERN } from '../routing/types.js';
 import { isValidFileOutput } from '../work-graph/file-outputs.js';
 
 export const PLANNER_SOURCE = 'anyfusion-planner';
@@ -108,7 +108,7 @@ const SubtaskSchema = z.object({
   dependencies: z.array(DependencySchema),
   contextRefs: z.array(ContextRefSchema).max(12),
   requiredCapabilities: z.array(z.enum(ROUTING_CAPABILITY_IDS)).min(1),
-  requiredSkills: z.array(z.string().trim().min(1).max(64)).max(8).default([]).describe(
+  requiredSkills: z.array(z.string().trim().regex(SKILL_NAME_PATTERN)).max(8).default([]).describe(
     'The Skills this subtask MUST use, named exactly as they appear under 可用技能 in an Executor capability manual. Use [] when the subtask needs no Skill. A non-empty list is a hard routing constraint: only an Executor carrying every listed Skill can execute this subtask, and admission fails when none does. Declare a Skill when the subtask must obtain facts or perform a procedure through it; do not declare one merely because the subtask touches the same subject area.',
   ),
   workspaceEffect: z.enum(['read_only', 'write', 'unknown']).optional().describe(

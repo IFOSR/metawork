@@ -252,3 +252,17 @@ describe('validatePlanningAgentPlan required skills', () => {
     expect(validatePlanningAgentPlan(candidate, skillConfiguration)).toEqual({ valid: true, errors: [] });
   });
 });
+
+describe('validatePlanningAgentPlan required skill names', () => {
+  it('rejects a malformed Skill name at the schema boundary', () => {
+    const candidate = plan([subtask({ requiredSkills: ['Zhixiang Knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, configuration).errors;
+    expect(errors.join('\n')).toContain('requiredSkills');
+  });
+
+  it('rejects a duplicated Skill declaration at the schema boundary', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge', 'zhixiang-knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, configuration).errors;
+    expect(errors.join('\n')).toContain('requiredSkills');
+  });
+});

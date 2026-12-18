@@ -3,6 +3,7 @@ import type {
   ConfigurationRoutingCatalog,
   ExecutorAffordanceId,
   RoutingCapabilityId,
+  SkillDescriptor,
 } from '../routing/types.js';
 import type { OpenRouterPublicFacts } from './openrouter-model-catalog.js';
 
@@ -349,12 +350,9 @@ export type ConfigurationSnapshot = Readonly<{
 /**
  * 一个 Skill 的可路由事实。
  *
- * 描述是 Skill 包的 frontmatter（做什么、何时用），是模型唯一的路由依据。
+ * 定义在路由层（Skill 属于路由语义）；这里转出以保持既有引用面。
  */
-export interface SkillDescriptor {
-  readonly name: string;
-  readonly description: string;
-}
+export type { SkillDescriptor } from '../routing/types.js';
 
 export interface PlannerModelProfile {
   id: string;
