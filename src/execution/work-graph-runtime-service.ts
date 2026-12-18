@@ -224,6 +224,7 @@ export class WorkGraphRuntimeService {
       })),
       contextRefs: proposal.contextRefs,
       requiredCapabilities: proposal.requiredCapabilities,
+      requiredSkills: proposal.requiredSkills,
       executorBindings: authorizedBindingsBySubtask[proposal.id]!,
       deliveryKind: proposal.deliveryKind,
       workspaceEffect: proposal.workspaceEffect,
@@ -284,7 +285,7 @@ function subtaskToProposal(subtask: Subtask): SubtaskProposal {
     dependencies: subtask.dependencies,
     contextRefs: subtask.contextRefs,
     requiredCapabilities: subtask.requiredCapabilities as SubtaskProposal['requiredCapabilities'],
-
+    ...(subtask.requiredSkills ? { requiredSkills: subtask.requiredSkills } : {}),
     deliveryKind: subtask.deliveryKind,
     workspaceEffect: subtask.workspaceEffect,
     fileOutputs: subtask.fileOutputs,

@@ -381,6 +381,36 @@ function validateRouting(
     }
 
   }
+  validateRequiredSkills(subtasks, configuration, errors);
+}
+
+/**
+ * 校验工序声明的必需 Skill。
+ *
+ * 声明即约束：准入期只有携带全部所需 Skill 的 Executor 才能承接该工序，所以
+ * 声明一个没人会的 Skill 必须在准入前就被拒绝，否则工序会落到一个根本拿不到
+ * 该能力的 Executor 上。
+ *
+ * 「名字不存在」与「存在但无人携带」在修正动作上相同（换个名字或去掉声明），
+ * 因此合成一条错误。
+ */
+function validateRequiredSkills(
+  subtasks: SubtaskProposal[],
+  configuration: PlannerConfigurationView,
+  errors: string[],
+): void {
+  const catalog = configuration.routingCatalog;
+
+  for (const subtask of subtasks) {
+    const required = subtask.requiredSkills ?? [];
+    if (required.length === 0) continue;
+    collectDuplicateErrors(subtask.id, 'Skill', required, errors);
+    const eligible = catalog.agentClasses.filter(agentClass => required.every(skill =>
+      (agentClass.skills ?? []).some(entry => entry.name === skill)));
+    if (eligible.length === 0) {
+      errors.push(`no_skill_capable_agent_class: subtask ${subtask.id} requires Skill ${required.join(', ')} but no enabled Executor carries it`);
+    }
+  }
 }
 
 function collectDuplicateErrors(

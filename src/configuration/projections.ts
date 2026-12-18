@@ -128,6 +128,8 @@ export function buildControlConfigurationView(
           routingCapabilities: agentClass.kind === 'executor'
             ? executorCapabilityProfiles.get(id)?.routableCapabilities ?? []
             : [],
+          // 技能约束与物化依据同源：绑定期的 AgentClass 绑定，不取画像描述。
+          skills: [...agentClass.skills],
           modelCapabilities: agentClass.kind === 'executor'
             ? executorCapabilityProfiles.get(id)?.modelCapabilities ?? {}
             : {},

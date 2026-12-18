@@ -70,6 +70,38 @@ descriptions. A missing or unreadable Skill package never blocks activation:
 that skill is equally absent at materialization time, so the catalog simply
 carries less.
 
+## Skill as a routing constraint (2026-12-18)
+
+A Skill visible in the capability profile is only a semantic hint. It does not
+decide who executes a Subtask: the eligibility rule is the Subtask's declared
+`requiredCapabilities`, and an AgentClass that declares none inherits every
+delivery contract its affordances cover. Two roles configured the same way
+therefore compile to the same `routableCapabilities`, and the Router's
+decision model — which sees only the candidate's AgentClass, Provider and
+Model identity — cannot tell them apart.
+
+The observed consequence was a knowledge-base lookup routed to an Executor
+that carried no such Skill and no credential: it found the package elsewhere
+in the image, called it, failed every time, and the Subtask still settled as
+completed.
+
+A Subtask may now declare `requiredSkills`: the Skill names it must use. The
+declaration is a constraint, not a hint:
+
+- admission keeps only the AgentClasses that carry every declared Skill;
+  when none does, admission fails with `no_skill_capable_agent_class`;
+- the Router's decision model receives each candidate's carried Skills and
+  the Subtask's declared ones, so a choice among several Skill-carrying
+  Executors is made on facts rather than on names;
+- the Executor attempt context names the required Skills beside its own
+  carried ones, states that a failed Skill call must be reported as a failure
+  rather than as an empty result, and states that a same-named script outside
+  its own Skill directory has no credential and must not be used.
+
+The Skill list is part of the Work Graph contract and is persisted with the
+Subtask, so a restart or a replan keeps the constraint. A proposal that
+predates the field is read as declaring no Skill.
+
 ## Consequences
 
 - Pi keeps its native file and shell tools while research remains its preferred supported route.

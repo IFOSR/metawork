@@ -1928,6 +1928,14 @@ for Executor-side Skills and is resolved once at activation, never read live
 from disk.
 _Avoid_: skill list, plugin manifest, tool allowlist, workspace file index
 
+**Required Skills**:
+The Skills a Subtask declares it must use. A declaration is a routing
+constraint: only an Executor that carries every declared Skill can execute the
+Subtask, and admission fails when none does. The names come from the Executor
+capability manual's 可用技能 section; a Subtask that needs no Skill declares an
+empty list.
+_Avoid_: skill list, executor tool set, model capability, preference
+
 **Executor Catalog**:
 The canonical static definitions of built-in Executor AgentClasses and the Planner-safe projection derived from them. Dynamic class health and recent execution outcomes are not part of this catalog.
 _Avoid_: executor status, Work Unit capacity, runtime inventory

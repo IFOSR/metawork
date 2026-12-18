@@ -125,6 +125,11 @@ function buildEvaluationRequest(
     modelId: input.modelCatalog.find(candidate => (
       candidate.providerRef === binding.providerRef && candidate.modelRef === binding.modelRef
     ))?.modelId ?? binding.modelRef,
+    // 候选携带的 Skill：模型此前只看到角色名与模型名，无法判断哪个 Executor
+    // 真正具备该工序需要的能力。
+    ...(input.candidates.find(candidate => candidate.agentClassRef === binding.agentClassRef)?.skills?.length
+      ? { skills: [...(input.candidates.find(candidate => candidate.agentClassRef === binding.agentClassRef)?.skills ?? [])] }
+      : {}),
   }]));
   const criteria = Object.fromEntries(bindings.map(binding => [
     binding.questionId,
@@ -137,6 +142,7 @@ function buildEvaluationRequest(
         goal: bound(redactSensitiveText(input.goal), 1_200),
         acceptance: input.acceptance.slice(0, 8).map(item => bound(redactSensitiveText(item), 240)),
         attemptOrdinal: input.attemptOrdinal,
+        ...(input.requiredSkills?.length ? { requiredSkills: [...input.requiredSkills] } : {}),
       },
       candidates: stateCandidates,
     },

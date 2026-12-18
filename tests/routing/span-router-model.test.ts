@@ -100,3 +100,40 @@ describe('SpanRouterModel', () => {
     expect(observedGoal).not.toContain('secret-value');
   });
 });
+
+describe('SpanRouterModel candidate facts', () => {
+  it('gives the decision model the Skills each candidate carries and the ones the subtask requires', async () => {
+    const evaluate = vi.fn<SpanRoutingEvaluator['evaluate']>(async input => ({
+      subtasks: [{
+        subtaskId: input.requests[0]!.subtaskId,
+        candidateSetFingerprint: input.requests[0]!.candidateSetFingerprint,
+        status: 'advised',
+        resolvedModel: 'jev-v1',
+        candidates: [
+          { candidateId: 'c000', agentClassRef: 'executor-a', providerRef: 'provider-a', modelRef: 'model-a', probability: 0.9 },
+          { candidateId: 'c001', agentClassRef: 'executor-b', providerRef: 'provider-b', modelRef: 'model-b', probability: 0.1 },
+        ],
+      }],
+    }));
+    const model = new SpanRouterModel({ evaluator: { evaluate } });
+
+    await model.decide({
+      ...request,
+      requiredSkills: ['zhixiang-knowledge'],
+      candidates: [
+        { ...request.candidates[0]!, skills: ['zhixiang-knowledge'] },
+        { ...request.candidates[1]!, skills: [] },
+      ],
+    }, new AbortController().signal);
+
+    const state = evaluate.mock.calls[0]![0].requests[0]!.request.state as {
+      subtask: { requiredSkills?: string[] };
+      candidates: Record<string, { skills?: string[] }>;
+    };
+    expect(state.subtask.requiredSkills).toEqual(['zhixiang-knowledge']);
+    expect(state.candidates['c000']!.skills).toEqual(['zhixiang-knowledge']);
+    // A candidate without Skills stays visible as such instead of being
+    // silently treated as equivalent to one that carries them.
+    expect(state.candidates['c001']!.skills).toBeUndefined();
+  });
+});

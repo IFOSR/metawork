@@ -155,6 +155,13 @@ export interface Subtask {
   dependencies: WorkGraphDependency[];
   contextRefs: ContextRef[];
   requiredCapabilities: string[];
+  /**
+   * Planner 声明的必需 Skill。准入期只有携带全部所需 Skill 的 Executor 才能
+   * 成为该工序的候选。没有任何 Executor 承载时准入失败。
+   *
+   * Absent only on graphs authorized before this field existed.
+   */
+  requiredSkills?: string[];
   executorBindings: AuthorizedExecutorBinding[];
   /** Absent on historical graphs; unknown keeps exclusive execution. */
   workspaceEffect?: 'read_only' | 'write' | 'unknown';

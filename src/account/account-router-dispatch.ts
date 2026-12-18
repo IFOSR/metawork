@@ -14,7 +14,7 @@ import {
 import type { ControlExecutorStatusProjection } from '../control/executor-status-projection.js';
 
 type RoutingSubtask = Pick<Subtask, 'id' | 'taskId' | 'generationId' | 'graphRevision'
-  | 'status' | 'goal' | 'acceptance' | 'executorBindings'>;
+  | 'status' | 'goal' | 'acceptance' | 'requiredSkills' | 'executorBindings'>;
 type RoutingRevision = Pick<WorkGraphRevisionRecord, 'generationId' | 'revision' | 'configurationRevision'>;
 
 /** Account composition supplies synchronous owner reads, including at commit. */
@@ -74,6 +74,9 @@ export function createAccountRouteDispatcher(deps: {
         .map(binding => ({
         agentClassRef: binding.agentClassRef, providerRef: binding.providerRef,
         modelRef: binding.modelRef, permissionProfileRef: binding.permissionProfileRef,
+        // 候选携带的技能是语义路由模型唯一的 Executor 侧事实：它看不到能力
+        // 画像，只能看到名字和模型。带上技能，它才可能在多个候选间选对。
+        skills: [...(configuration.agentClasses[binding.agentClassRef]?.skills ?? [])],
       }));
       if (candidates.some(candidate => !configuration.models[candidate.modelRef]
         || configuration.models[candidate.modelRef]!.providerRef !== candidate.providerRef)) return null;
@@ -81,6 +84,7 @@ export function createAccountRouteDispatcher(deps: {
         taskId: item.taskId, generationId: item.generationId, subtaskId: item.subtaskId,
         graphRevision: revision.revision, attemptOrdinal: stableAttemptOrdinal(item.attemptId),
         goal: subtask.goal, acceptance: subtask.acceptance.map(criterion => criterion.description),
+        requiredSkills: [...(subtask.requiredSkills ?? [])],
         configurationRevision: revision.configurationRevision, candidates,
         excluded: [...excluded].map(([agentClassRef, reason]) => ({ agentClassRef, reason })),
         modelCatalog: candidates.map(candidate => ({

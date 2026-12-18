@@ -483,3 +483,61 @@ bash <本目录>/extract.sh "<pdf 路径>"
 
 **Closing commit:** `856b4e0d`（feat(skill): 技能描述进入 Planner 路由依据与 Executor 取数规则）
 
+
+---
+
+## 10. 第三轮：技能成为路由约束（2026-12-18）
+
+### 10.1 根因（真机逐 attempt 排查）
+
+第二轮让 Planner **看得见**技能之后，工序单已经写对（"使用 zhixiang-knowledge 技能…不得以工作区文件替代知享检索"），但**实际执行者错了**：
+
+| 环节 | 事实 |
+| --- | --- |
+| 工序单 | ✅ 正确：明确要求用知享技能检索，绑定链第一位是知享助理 |
+| 准入期能力过滤 | ⚠️ 三个角色**编译后能力完全等价**（配置里 `routingCapabilities: []` → 兜底规则按 `plannerAffordances` 推断出相同的 current-web-research + document-processing + workspace-engineering），三者都"合格" |
+| 执行期语义路由 | ❌ 运行时只给模型 `agentClass/provider/model/modelId` 四个标识（`span-router-model.ts:110-152`，**没有能力/职责/技能**）→ 按名字猜，选了"分析师" pi-research |
+| 实际执行 | ❌ pi-research 无该技能、无凭据，在容器里 `ls /app/dist/skills/` 翻到脚本硬调 **7 次全部 `missing_api_key` 失败**，子任务仍标 `completed`；汇总子任务拿到的"知享来源"其实是工作区底稿里上一轮的旧内容 |
+
+结论：**技能没有参与机械路由**。它只是 Planner 的语义线索，而选人由一个看不见技能、能力也看不见的模型决定。
+
+### 10.2 交付行为
+
+1. **工序单新增 `requiredSkills`**（`src/work-graph/types.ts`、`src/core/types.ts`、`src/planning/planning-agent-plan-schema.ts`）
+   - Zod 用 `.default([])`：JSON Schema 里**仍是 required**（Pi 一定输出这个字段），解析时又自动补默认值（历史提案与测试夹具不受影响）。
+   - 老提案由 `normalizePlanningAgentPlanInput` 补 `[]`。
+2. **准入期按技能筛候选**（`src/routing/plan-routing-candidates.ts`）
+   - 只有携带全部所需 Skill 的 AgentClass 才进入候选组；候选为空 → 准入失败。
+   - 需要 `ControlConfigurationView.agentClasses[].skills`（新增投影），用**绑定期的 `string[]`**（`AgentClassDefinition.skills`）而不是画像描述版，避免"名字对但包未物化"的假阳性。
+   - 效果：筛选后候选只剩一个 → `span-router-model.ts:45-54` 单候选**零模型调用直接选** → 结构上不可能误选。
+3. **Planner 侧校验**（`src/planning/planning-agent-plan-validator.ts`）
+   - 重复声明 → `contains duplicate Skill`；无人承载 → `no_skill_capable_agent_class`（fail closed）。
+4. **语义路由模型拿到技能**（`src/routing/span-router-model.ts`、`src/routing/router.ts`、`src/account/account-router-dispatch.ts`）
+   - 候选携带的技能与工序声明的技能进入决策模型的 state，覆盖"多个角色带同一技能"的情况。
+5. **持久化**（`src/storage/current-schema.ts`、`src/storage/schema.ts`、`src/storage/subtask-repo.ts`、`src/execution/work-graph-runtime-service.ts`、`src/server/server-composition.ts`）
+   - `subtasks` 表加 `required_skills_json`；schema 68→69。
+   - **实测确认**：`ALTER TABLE ADD COLUMN` 不可行（SQLite 会重排 CREATE TABLE 语句并丢掉换行，而 `assertDatabaseSchema` 逐字比对 DDL）→ 重建表并从旧库取回索引/触发器原样重建。
+   - **升级改为链式**：`prepareDatabaseSchema` 原本只升一步，67 版的库会停在 68 而起不来；现在循环升到当前版本。
+6. **Executor 侧**（`src/execution/subtask-execution-context.ts`、`src/executor/prompt-builder.ts`）
+   - attempt 上下文渲染 `Required skills`；与实带技能交叉核对（缺了就要求如实报告）。
+   - 两条规矩：技能调用失败必须报告为失败、不得说成"检索无果"；只有你携带的技能目录可用，别处同名脚本没有凭据。
+7. **文档**：ADR-0018（技能成为路由约束）、ADR-0021（工序单新增字段）、ADR-0027（修订与持久化）、`CONTEXT.md`（Required Skills 词条）、`docs/current/technical-overview.md`。
+
+### 10.3 验证
+
+| 项 | 结果 |
+| --- | --- |
+| `npx tsc --noEmit -p tsconfig.json` | 通过 |
+| 焦点测试 `tests/planning/planning-agent-plan-validator.test.ts`（新增 5 项） | 全过 |
+| 焦点测试 `tests/planning/planning-agent-plan-normalizer.test.ts`（新增 4 项） | 全过 |
+| 焦点测试 `tests/routing/plan-routing-candidates.test.ts`（新增 2 项） | 全过 |
+| 焦点测试 `tests/routing/span-router-model.test.ts`（新增 1 项） | 全过 |
+| 焦点测试 `tests/executor/prompt-builder-context-layering.test.ts`（新增 4 项） | 全过 |
+| 焦点测试 `tests/storage/schema-upgrade.test.ts`（新增 1 项 + 链式改造） | 全过 |
+| 回归对照（`tests/planning/` + `tests/storage/` + `tests/routing/`，TZ=UTC） | HEAD 基线 46 failed → 改动后 46 failed（**零新增失败**） |
+
+### 10.4 未完成 / 后续
+
+1. **Web 展示未做**：工序单要求的技能没有出现在工作图展示里（`work-graph-presentation-projector.ts` 的展示形状未加 `requiredSkills`）。后端投影已具备数据，只差展示层。
+2. **"技能调用失败"仍只靠提示词**：用户已选"只加提示词规则"。Skill 脚本失败不产生活动证据（`METACLAW_SKILL_EVENT` 协议未接入知享包），运行时无法从事实判定失败，只能靠模型如实报告。
+3. **角色能力仍等价**：三个角色的 `routingCapabilities` 都是 `[]`，靠兜底规则推断出相同三项。本轮靠**技能**维度区分角色；若将来出现"多个角色带同一技能"，仍需语义模型判断（已把技能喂给它）。

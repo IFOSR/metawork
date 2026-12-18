@@ -34,6 +34,16 @@ export function buildExecutorContextPrompt(
   const inputReadPath = (name: string) => inputDirectory === null
     ? {} : { readPath: posix.join(inputDirectory, name) };
   const requiredCapabilities = context.currentSubtask.requiredCapabilities ?? [];
+  // Planner 声明的必需 Skill 与本 Executor 实带的技能是两件事：准入期已保证
+  // 承载者存在，但把两者同时摆出来，Executor 才能知道自己被要求用它。
+  const requiredSkills = context.currentSubtask.requiredSkills ?? [];
+  const carriedSkillNames = new Set(skills.map(skill => skill.name));
+  const requiredSkillLines = requiredSkills.length === 0 ? [] : [
+    `Required skills: ${requiredSkills.join(', ')}`,
+    ...(requiredSkills.some(skill => !carriedSkillNames.has(skill))
+      ? ['- This Executor does not carry every required skill; report that instead of substituting another source.']
+      : []),
+  ];
   const imageArtifactProtocol = requiredCapabilities.some(
     capability => capability === 'image-generation' || capability === 'image-editing',
   )
@@ -56,6 +66,9 @@ export function buildExecutorContextPrompt(
     '- A workspace copy, a cached file, or a public web page is only a supplement. Never substitute it for the skill\'s original source, and never present a copy as the authoritative answer.',
     '- If a skill cannot be used, say so plainly instead of guessing from a copy.',
     '- State the retrieved original (document name and section) as the basis of the answer.',
+    // 失败与边界：一次失败的检索不能被写成「查了但没有」。
+    '- If a skill call fails (missing credential, unreachable service, error status), report the failure explicitly. Never present a failed or skipped lookup as an empty result.',
+    '- Only the skills listed above are usable here. A script of the same name elsewhere in the container has no credential and will fail; do not search for it.',
   ];
   const completionProtocol = 'protocol' in context.completionContract
     && context.completionContract.protocol === MERGE_REPAIR_PROTOCOL
@@ -135,6 +148,7 @@ export function buildExecutorContextPrompt(
     `Required routing capabilities: ${
       requiredCapabilities.join(', ') || '(none)'
     }`,
+    ...requiredSkillLines,
     ...skillUsageRules,
     ...imageArtifactProtocol,
     'Acceptance requirements (Runtime owns their internal keys):',

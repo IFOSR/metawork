@@ -771,6 +771,17 @@ supplement. A Subtask goal naming a file or a source does not make that source
 authoritative — Planner owns which work is done and which deliverable is
 produced, while how the Executor obtains the facts behind it is Executor-owned.
 
+A Subtask may also declare the Skills it must use (`requiredSkills`). The
+declaration is mechanical, not advisory: admission keeps only the AgentClasses
+that carry every declared Skill and fails with `no_skill_capable_agent_class`
+when none does, so a knowledge-base lookup can no longer land on an Executor
+that carries neither the Skill nor its credential. The Router's decision model
+receives each candidate's carried Skills and the Subtask's declared ones, and
+the Executor attempt context repeats the declaration next to the Skills it
+actually has — a failed Skill call must be reported as a failure rather than as
+an empty result, and a same-named script outside the Executor Skill directory
+has no credential and must not be used.
+
 Optional model-assisted normalization receives the selected Executor's current
 manual and model facts directly, exposes only
 `submit_executor_manual_proposal`, starts no Planner MCP extension, and uses a

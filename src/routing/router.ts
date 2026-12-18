@@ -11,6 +11,8 @@ export interface RouterCandidate {
   readonly providerRef: string;
   readonly modelRef: string;
   readonly permissionProfileRef: string;
+  /** 该 Executor 携带的 Skill 名字。语义路由模型唯一的 Executor 侧事实。 */
+  readonly skills?: readonly string[];
 }
 
 export type RouteExclusionReason =
@@ -29,6 +31,8 @@ export interface RouteRequest {
   readonly attemptOrdinal: number;
   readonly goal: string;
   readonly acceptance: readonly string[];
+  /** 该工序声明的必需 Skill。准入期已据此筛过候选，这里只作语义提示。 */
+  readonly requiredSkills?: readonly string[];
   readonly configurationRevision: string;
   readonly candidates: readonly RouterCandidate[];
   readonly excluded: readonly { agentClassRef: string; reason: RouteExclusionReason }[];

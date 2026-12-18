@@ -3031,7 +3031,7 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
               dependencies: subtask.dependencies,
               contextRefs: subtask.contextRefs,
               requiredCapabilities: subtask.requiredCapabilities as unknown as WorkGraphSubtask['requiredCapabilities'],
-
+              ...(subtask.requiredSkills ? { requiredSkills: subtask.requiredSkills } : {}),
               deliveryKind: subtask.deliveryKind,
               acceptance: subtask.acceptance,
               riskLevel: subtask.riskLevel,

@@ -361,3 +361,43 @@ describe('skill-backed fact sources', () => {
     expect(buildExecutorContextPrompt(input())).not.toContain('Skill usage rules');
   });
 });
+
+describe('required skills in the Executor prompt', () => {
+  it('names the Skills the subtask requires next to the routing capabilities', () => {
+    const request = input();
+    request.context.currentSubtask.requiredSkills = ['zhixiang-knowledge'];
+    const prompt = buildExecutorContextPrompt(request, [
+      { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+    ]);
+
+    expect(prompt).toContain('Required skills: zhixiang-knowledge');
+  });
+
+  it('tells the Executor to report a failed Skill call as a failure', () => {
+    const prompt = buildExecutorContextPrompt(input(), [
+      { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+    ]);
+
+    expect(prompt).toContain('report the failure explicitly');
+    expect(prompt).toContain('Never present a failed or skipped lookup as an empty result');
+  });
+
+  it('keeps the Executor inside the Skills it carries', () => {
+    const prompt = buildExecutorContextPrompt(input(), [
+      { name: 'zhixiang-knowledge', description: '从企业知识库检索公司内部已入库文档。' },
+    ]);
+
+    expect(prompt).toContain('Only the skills listed above are usable here');
+    expect(prompt).toContain('has no credential and will fail');
+  });
+
+  it('omits every Skill section for an Executor that carries none', () => {
+    const request = input();
+    request.context.currentSubtask.requiredSkills = ['zhixiang-knowledge'];
+    const prompt = buildExecutorContextPrompt(request);
+
+    expect(prompt).toContain('Required skills: zhixiang-knowledge');
+    expect(prompt).toContain('does not carry every required skill');
+    expect(prompt).not.toContain('Skill usage rules');
+  });
+});

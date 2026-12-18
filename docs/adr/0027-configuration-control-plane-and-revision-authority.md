@@ -52,6 +52,12 @@ the catalog is resolved once at activation and stored with the revision. A
 revision written before that pinning carries no catalog and degrades to the
 configured Skill names without descriptions.
 
+The revision also decides which Skills a Subtask may require: the Skill names
+an AgentClass carries are part of the pinned configuration, so the routing
+constraint derived from them is stable for the whole revision. A Subtask's
+declared `requiredSkills` travels with the Work Graph, not with the revision
+(ADR-0021).
+
 `ConfigurationService` exclusively owns activation and the active pointer:
 
 - the single active pointer is the only switch that makes a revision active;

@@ -146,6 +146,42 @@ describe('shared plan routing candidates', () => {
       .toEqual(['model-deep', 'model-fast']);
   });
 
+  it('keeps only the AgentClasses that carry every required Skill', () => {
+    const configuration = kernelConfiguration();
+    // Only the packaged Pi driver is eligible, so both roles use it here.
+    configuration.agentClasses['codex-fast']!.driverId = 'pi-cli';
+    // The knowledge lookup role carries the Skill; the general role does not.
+    configuration.agentClasses['codex-fast']!.skills = ['zhixiang-knowledge'];
+    configuration.agentClasses['pi-general']!.skills = [];
+
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({ requiredSkills: ['zhixiang-knowledge'] }),
+    });
+
+    // Without the Skill filter both roles are eligible (their compiled
+    // capabilities are identical), so the Skill is what makes the choice.
+    expect(groups.map(group => group.agentClassRef)).toEqual(['codex-fast']);
+    expect(planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask(),
+    }).map(group => group.agentClassRef)).toEqual(['codex-fast', 'pi-general']);
+  });
+
+  it('drops every candidate when no Executor carries the required Skill', () => {
+    const configuration = kernelConfiguration();
+    configuration.agentClasses['codex-fast']!.driverId = 'pi-cli';
+    configuration.agentClasses['codex-fast']!.skills = [];
+    configuration.agentClasses['pi-general']!.skills = [];
+
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({ requiredSkills: ['zhixiang-knowledge'] }),
+    });
+
+    expect(groups).toEqual([]);
+  });
+
   it('excludes unavailable AgentClasses exactly like the Kernel health rule', () => {
     const groups = planSubtaskCandidateGroups({
       configuration: kernelConfiguration(),

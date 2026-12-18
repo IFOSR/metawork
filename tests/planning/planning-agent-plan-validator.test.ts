@@ -209,3 +209,46 @@ describe('validatePlanningAgentPlan schema 9', () => {
       .toContain('no_action requires a non-empty reason');
   });
 });
+
+describe('validatePlanningAgentPlan required skills', () => {
+  const skillConfiguration: PlannerConfigurationView = {
+    ...configuration,
+    routingCatalog: {
+      ...configuration.routingCatalog,
+      agentClasses: [
+        { ...configuration.routingCatalog.agentClasses[0]!, skills: [{ name: 'zhixiang-knowledge', description: '知识库检索' }] },
+      ],
+    },
+  };
+
+  it('accepts a subtask that declares a Skill an Executor carries', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge'] })]);
+    expect(validatePlanningAgentPlan(candidate, skillConfiguration)).toEqual({ valid: true, errors: [] });
+  });
+
+  it('rejects a subtask that declares a Skill no Executor carries', () => {
+    const candidate = plan([subtask({ requiredSkills: ['unknown-skill'] })]);
+    const errors = validatePlanningAgentPlan(candidate, skillConfiguration).errors;
+    expect(errors.join('\n')).toContain('no_skill_capable_agent_class');
+    expect(errors.join('\n')).toContain('unknown-skill');
+  });
+
+  it('rejects a declared Skill that no enabled Executor carries', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, configuration).errors;
+    expect(errors.join('\n')).toContain('no_skill_capable_agent_class');
+    expect(errors.join('\n')).toContain('zhixiang-knowledge');
+  });
+
+  it('rejects a duplicated Skill declaration', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge', 'zhixiang-knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, skillConfiguration).errors;
+    expect(errors.join('\n')).toContain('contains duplicate Skill: zhixiang-knowledge');
+  });
+
+  it('treats a proposal without the field as declaring no Skill', () => {
+    const candidate = plan([subtask()]);
+    delete (candidate.workGraph!.subtasks[0] as { requiredSkills?: string[] }).requiredSkills;
+    expect(validatePlanningAgentPlan(candidate, skillConfiguration)).toEqual({ valid: true, errors: [] });
+  });
+});

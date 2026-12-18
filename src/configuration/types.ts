@@ -434,6 +434,13 @@ export interface ControlAgentClassConfiguration {
   modelPolicy: ModelPolicy;
   permissionProfileRef: string | null;
   routingCapabilities: RoutingCapabilityId[];
+  /**
+   * 该 Executor 携带的 Skill 名字（绑定期事实）。
+   *
+   * 用配置里的名字列表而不是画像里的描述版：准入期的技能约束必须与物化
+   * 依据同源，否则会出现「名字对但包未物化」的假阳性。
+   */
+  skills?: readonly string[];
   modelCapabilities?: Record<string, ModelCapability[]>;
   enabled: boolean;
   transport: HarnessDefinition['transport'];
