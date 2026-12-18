@@ -38,8 +38,10 @@ describe('configuration diff classification', () => {
       },
     });
     expect(classifyConfigurationDiff(base.config, created.config).classification).toBe('hot');
-    created.config.agentClasses[created.createdAgentClassRef!]!.skills = ['untrusted-skill'];
-    expect(classifyConfigurationDiff(base.config, created.config).classification).toBe('restart_required');
+    // Skill bindings are materialized into each Attempt from the revision the
+    // Task pinned, so they hot-activate like a model-policy change.
+    created.config.agentClasses[created.createdAgentClassRef!]!.skills = ['research-skill'];
+    expect(classifyConfigurationDiff(base.config, created.config).classification).toBe('hot');
   });
   it('hot enables an existing executor tool while keeping command changes restart-required', () => {
     const base = buildStagedLegacyConfiguration({ testMode: true }).snapshot;
@@ -51,8 +53,8 @@ describe('configuration diff classification', () => {
     candidate.config.agentClasses['pi-agent']!.responsibility = '开展市场和产品调研，整理带来源的分析报告。';
     expect(classifyConfigurationDiff(base.config, candidate.config).classification).toBe('hot');
     const changedPermissions = structuredClone(candidate.config);
-    changedPermissions.agentClasses['pi-agent']!.skills = ['untrusted-skill'];
-    expect(classifyConfigurationDiff(base.config, changedPermissions).classification).toBe('restart_required');
+    changedPermissions.agentClasses['pi-agent']!.skills = ['research-skill'];
+    expect(classifyConfigurationDiff(base.config, changedPermissions).classification).toBe('hot');
     const harness = candidate.config.harnesses[agent.harnessRef]!;
     if (harness.transport !== 'local-cli') throw new Error('Expected CLI tool');
     harness.args = ['--unsafe-change'];
@@ -76,7 +78,10 @@ describe('configuration diff classification', () => {
       },
     });
     expect(classifyConfigurationDiff(base.config, changed.config).classification).toBe('hot');
-    created.config.agentClasses[created.createdAgentClassRef!]!.skills = ['untrusted-skill'];
+    created.config.agentClasses[created.createdAgentClassRef!]!.skills = ['research-skill'];
+    expect(classifyConfigurationDiff(base.config, created.config).classification).toBe('hot');
+    // Skill bindings hot-activate; the remaining arbitrary tool fields do not.
+    created.config.agentClasses[created.createdAgentClassRef!]!.plugins = ['some-plugin'];
     expect(classifyConfigurationDiff(base.config, created.config).classification).toBe('restart_required');
     const plannerRemoved = structuredClone(base.config);
     delete plannerRemoved.agentClasses.planner;

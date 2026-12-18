@@ -73,12 +73,22 @@ describe('system-owned agent baseline', () => {
     for (const change of [
       (next: typeof config) => { next.permissionProfiles['standard-agent']!.parameters.maxAdditionalReadPartitions = 32; },
       (next: typeof config) => { next.permissionProfiles['public-web-research']!.parameters.allowedPublicDomains = ['example.com']; },
-      (next: typeof config) => { next.agentClasses['pi-agent']!.skills = ['new-skill']; },
       (next: typeof config) => { const h = next.harnesses['pi-cli']!; if (h.transport === 'local-cli') h.command = 'other'; },
     ]) {
       const next = prepareStandardAgentConfiguration(config); change(next);
       expect(classifyConfigurationDiff(config, next).classification).toBe('restart_required');
     }
+  });
+
+  it('hot-activates a skill binding: it is materialized per Attempt from the pinned revision', () => {
+    // Skills are copied into each Attempt home from the configuration revision
+    // the Task pinned, so a skill change reaches the next Task exactly like a
+    // model-policy change and leaves running Tasks on their own revision. The
+    // Executor permission profile still bounds what a skill script may do.
+    const config = base().config;
+    const next = prepareStandardAgentConfiguration(config);
+    next.agentClasses['pi-agent']!.skills = ['new-skill'];
+    expect(classifyConfigurationDiff(config, next).classification).toBe('hot');
   });
 
   it('does not turn a custom restriction into baseline authority on a duty-only edit', () => {

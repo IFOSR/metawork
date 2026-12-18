@@ -98,6 +98,15 @@ function boundedExecutorChanges(before: unknown, after: unknown): { agents: Set<
       result.agents.add(ref);
       continue;
     }
+    // Manual semantics and routing hints have their own existing validation path.
+    // Skills join them: they are materialized per Attempt from the revision
+    // the Task pinned, so a skill change must not drop the AgentClass out of
+    // the managed-change set (which would drag unrelated fields into the
+    // restart-required list).
+    const structural = (value: AgentClassDefinition) => {
+      const { displayName, responsibility, modelPolicy, enabled, executorManual, primaryUseCases, avoidUseCases, skills, ...rest } = value;
+      return rest;
+    };
     try {
       const fields = {
         displayName: candidate.displayName ?? ref,
@@ -114,11 +123,6 @@ function boundedExecutorChanges(before: unknown, after: unknown): { agents: Set<
           : { operation: 'create', tool: 'pi', fields },
         () => ref,
       ).config.agentClasses[ref]!;
-      // Manual semantics and routing hints have their own existing validation path.
-      const structural = (value: AgentClassDefinition) => {
-        const { displayName, responsibility, modelPolicy, enabled, executorManual, primaryUseCases, avoidUseCases, ...rest } = value;
-        return rest;
-      };
       if (stableJson(structural(expected)) === stableJson(structural(candidate))
         || (original.agentClasses[ref] && (stableJson(structural(original.agentClasses[ref]!)) === stableJson(structural(candidate))
           || stableJson(structural(original.agentClasses[ref]!)) === stableJson(structural(normalizedNext.agentClasses[ref]!))))) {
@@ -126,7 +130,20 @@ function boundedExecutorChanges(before: unknown, after: unknown): { agents: Set<
         if (enablingTool) result.harnessPaths.add(`harnesses.${definition.harnessRef}.enabled`);
       }
     } catch {
-      // Invalid or unbounded additions remain restart-required.
+      // The expected baseline could not be built — most often because the draft
+      // still points at a model that does not exist yet (a fresh instance seeds
+      // `default-model`). That is an unfinished configuration, not a structural
+      // change: without this fallback the very first save of a seeded instance
+      // would be rejected as restart-required, leaving the user unable to
+      // activate the model they just configured.
+      //
+      // Compare against the standardized baseline instead. modelPolicy and the
+      // other comparison-exempt fields never take part in the structural check,
+      // so an equal result means this AgentClass changed nothing structural.
+      if (original.agentClasses[ref]
+        && stableJson(structural(old.agentClasses[ref]!)) === stableJson(structural(candidate))) {
+        result.agents.add(ref);
+      }
     }
   }
   return result;
@@ -157,6 +174,12 @@ function isHotPath(path: string): boolean {
     || /^agentClasses\.[^.]+\.primaryUseCases$/u.test(path)
     || /^agentClasses\.[^.]+\.avoidUseCases$/u.test(path)
     || /^agentClasses\.[^.]+\.executorManual(?:\.|$)/u.test(path)
+    // Skill packages are materialized into each Attempt home from the
+    // configuration revision the Task pinned, so a skill change reaches the
+    // next Task exactly like a model-policy change and leaves running Tasks on
+    // their own revision. The Executor permission profile still bounds what a
+    // skill script may do, so binding a skill widens no boundary.
+    || /^agentClasses\.[^.]+\.skills(?:\.|$)/u.test(path)
     // Long-term memory is resolved from the current active revision by the
     // MemoryRuntime: the switch and the extraction model are applied by
     // restarting only the memory sidecar, which never touches a Task, a
