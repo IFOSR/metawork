@@ -552,7 +552,17 @@ bash <本目录>/extract.sh "<pdf 路径>"
 | **知识库命中** | ✅ 15 次 `STATUS: ok` + 6 次 `no_match`；最终答复含检索关键词清单与命中表（年假按工龄 6/10/15 天、事假 2 小时起、病假 70%、丧假 3 天/1 天等），全部来自知享原文 |
 | **凭据注入** | ✅ attempt 环境含 `ZHIXIANG_API_KEY`；首调有一次 `missing_api_key`（模型先读 SKILL.md 里的凭据说明所致），随后正常 |
 
-### 10.5 未完成 / 后续
+### 10.5 自查发现（第三轮提交后）
+
+第三轮部署并真机验证通过后，对实现做了一轮只读自查（对照 HEAD 基线逐项 diff + 读关键代码路径），发现并修复三处：
+
+1. **路由读候选技能时会崩**（真 bug）：`account-router-dispatch.ts` 写成 `configuration.agentClasses[ref]?.skills` —— 可选链只保护了第二级。配置视图缺 `agentClasses` 时（测试以 `as any` 伪造的最小配置）第一级访问直接抛 `TypeError`，路由在读候选时崩掉，整批 attempt 无法派发。改为 `configuration.agentClasses?.[ref]?.skills`。真机未暴露（生产配置视图总有 `agentClasses`），是补跑 `tests/account/` 时被抓出来的。
+2. **路由层与配置层形成类型环**：`SkillDescriptor` 定义在配置层却被路由层引用，而配置层本就从路由层引用 `RoutingCapabilityId`。Skill 属于路由语义，故把 `SkillDescriptor` 移到路由层，配置层单向引用。
+3. **Skill 名规则散在三处**（包的 frontmatter、用户登记、工序单声明各写一份正则）。工序单原先只校验长度 —— 一个拼错的名字会一路走到准入期才以"无人携带"报错，误导 Planner。规则提为路由层 `SKILL_NAME_PATTERN`，三处共用；工序单声明按同一规则校验（zod + Work Graph 结构层）。
+
+另外查证了两处**不是**问题：候选指纹（`candidateSetFingerprint`）与路由输入哈希（`routeInputHash`）都只取 4 个字段，不含新增的 `skills` / `requiredSkills` —— 不会因为新增字段导致 Kernel 重算不一致而回退到确定性默认。
+
+### 10.6 未完成 / 后续
 
 1. **Web 展示未做**：工序单要求的技能没有出现在工作图展示里（`work-graph-presentation-projector.ts` 的展示形状未加 `requiredSkills`）。后端投影已具备数据，只差展示层。
 2. **"技能调用失败"仍只靠提示词**：用户已选"只加提示词规则"。Skill 脚本失败不产生活动证据（`METACLAW_SKILL_EVENT` 协议未接入知享包），运行时无法从事实判定失败，只能靠模型如实报告。
