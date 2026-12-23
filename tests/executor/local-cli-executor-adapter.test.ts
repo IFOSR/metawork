@@ -993,3 +993,45 @@ function executorInput(attemptId: string): ExecutorInput {
     },
   };
 }
+
+describe('required skill availability', () => {
+  it('refuses to launch when a required skill package is not materialized', async () => {
+    const driver = harnessDriver('pi-cli');
+    const processRunner = { run: vi.fn(), abort: vi.fn() };
+    const adapter = new LocalCliExecutorAdapter({
+      agentClassId: 'quality-beta', driver,
+      runtimeBinding: { ...runtimeBinding(), skillPackages: [] },
+      authorizedBinding: authorizedBinding(), modelId: 'test',
+      attemptsRoot: '/runtime/attempts', processRunner,
+    });
+    const input = executorInput('skill-missing');
+    input.context.currentSubtask.requiredSkills = ['zhixiang-knowledge'];
+    // The skill constraint is hard: an Executor that cannot carry the declared
+    // skill must not run the subtask at all — it would answer from its own
+    // memory instead of the authoritative source.
+    expect(await adapter.execute(input)).toMatchObject({
+      success: false,
+      failure: { kind: 'configuration', code: 'skill_package_unavailable' },
+    });
+    expect(driver.materializeHome).not.toHaveBeenCalled();
+    expect(processRunner.run).not.toHaveBeenCalled();
+  });
+
+  it('launches when every required skill package is materialized', async () => {
+    const driver = harnessDriver('pi-cli');
+    const run = vi.fn(async () => ({ exitCode: 0, stdout: 'ok', stderr: '' }));
+    const adapter = new LocalCliExecutorAdapter({
+      agentClassId: 'quality-beta', driver,
+      runtimeBinding: {
+        ...runtimeBinding(),
+        skillPackages: [{ name: 'zhixiang-knowledge', description: '知识库检索', rootPath: '/skills/zhixiang' }],
+      },
+      authorizedBinding: authorizedBinding(), modelId: 'test',
+      attemptsRoot: '/runtime/attempts', processRunner: { run, abort: vi.fn() },
+    });
+    const input = executorInput('skill-present');
+    input.context.currentSubtask.requiredSkills = ['zhixiang-knowledge'];
+    expect(await adapter.execute(input)).toMatchObject({ success: true });
+    expect(run).toHaveBeenCalled();
+  });
+});

@@ -169,6 +169,26 @@ export class LocalCliExecutorAdapter implements ExecutorAdapter {
 
     const cancellation = { cancelled: false };
     this.activeAttempts.set(executionBinding.attemptId, cancellation);
+    // 技能硬约束在执行层落地：工序单声明的必需 Skill 必须真的在这个 attempt
+    // 的物化清单里。绑定期的名字（准入期用的同一份事实）与 attempt 时刻解析
+    // 出来的包可能不同 —— 包被删、被改名或解析失败时，Executor 会带着
+    // 「名义技能」去跑一个「必须用该技能」的工序，只能靠自己编答案。
+    // 这里 fail closed：绑定不成立，attempt 不启动，Router 换下一个候选。
+    const requiredSkills = input.context.currentSubtask.requiredSkills ?? [];
+    const carriedSkillNames = new Set((this.runtimeBinding.skillPackages ?? []).map(pkg => pkg.name));
+    const missingSkills = requiredSkills.filter(skill => !carriedSkillNames.has(skill));
+    if (missingSkills.length > 0) {
+      this.activeAttempts.delete(executionBinding.attemptId);
+      // scope 是 attempt 而不是 agent_class：这个 Executor 本身仍然可用，只是
+      // 此刻拿不到某个技能包。把它按角色级故障下线会连累不需要该技能的子任务；
+      // 绑定被排除后 Router 会换一个候选，最终失败也带着明确原因。
+      return configurationFailure(
+        `required skill package(s) are not available for this Executor: ${missingSkills.join(', ')}`,
+        'skill_package_unavailable',
+        startedAt,
+        'attempt',
+      );
+    }
     try {
       const runtimeHome = await this.driver.materializeHome({
         attemptId: executionBinding.attemptId,
@@ -864,6 +884,7 @@ function configurationFailure(
   message: string,
   code: string,
   startedAt: number,
+  scope: 'attempt' | 'agent_class' = 'agent_class',
 ): ExecutorResult {
   return {
     success: false,
@@ -871,7 +892,7 @@ function configurationFailure(
     error: message,
     failure: {
       kind: 'configuration',
-      scope: 'agent_class',
+      scope,
       code,
       summary: message,
     },
