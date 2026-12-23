@@ -103,6 +103,22 @@ Harness.
 
 ## Consequences
 
+### 2026-12-23 amendment: a missing completion trailer is repairable
+
+An Executor that delivered a complete answer but forgot the trailing
+completion marker left the business result intact and only the platform's
+own metadata missing. The trailer is metadata the Runtime owns: it knows the
+body, the produced files and whether the Workspace changed. Runtime therefore
+appends the missing marker together with a factual evidence report instead of
+returning the whole Task to a human for manual acceptance.
+
+The repair is strictly a trailer repair. A response that carries no body, a
+report that the Executor already wrote, or any other contract violation is
+left untouched — a failed or refused Executor stays failed. The evidence the
+Runtime appends states only facts the Runtime holds: the produced file paths
+and the delivered body length. It never turns a refusal into a success and
+never invents a business conclusion.
+
 ### 2026-11-17 clarification: accepted-result delivery integrity
 
 Runtime scratch under the reserved root `.metawork-tmp` and temporary write

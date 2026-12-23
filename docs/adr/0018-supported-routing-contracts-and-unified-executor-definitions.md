@@ -102,6 +102,67 @@ The Skill list is part of the Work Graph contract and is persisted with the
 Subtask, so a restart or a replan keeps the constraint. A proposal that
 predates the field is read as declaring no Skill.
 
+## Dispatch order and the shared role facts (2026-12-23)
+
+Admission authorizes every hard-eligible AgentClass, so the order of that list
+is the dispatch order when the Router's decision model is unavailable. It is
+no longer the configuration order.
+
+The order is computed from one shared set of role facts, and the Router's
+decision model receives the same facts:
+
+1. Skill coverage — a Subtask that declares Skills only runs on Executors that
+   carry them (already a hard filter; the order only separates exact from
+   surplus coverage);
+2. Capability semantics — the routing capabilities the Subtask goal names,
+   matched against the capabilities the role's declared use cases imply;
+3. Role vocabulary — how much of the Subtask title and goal overlaps the
+   role's declared use cases. Only the use cases count: a long responsibility
+   prose carries generic words ("get", "include", "source") that make every
+   role look like a match;
+4. Hand-off demotion — a role that declares the Subtask's topic among its
+   hand-off cases goes last;
+5. Routing-capability coverage and the AgentClass ref, as stable tiebreaks.
+
+The decision model sees each candidate's carried Skills **with their
+descriptions**, its responsibility, and its declared use and hand-off cases.
+A Skill description is the only statement of what a Skill covers, so the
+model can no longer be asked to route on a bare package name. Both paths read
+the same facts, so the fallback and the decision model cannot disagree about
+which role fits.
+
+## The Skill constraint reaches the Attempt (2026-12-23)
+
+Admission constrains the Executor, but the package is resolved again when the
+Attempt starts. A package that was removed, renamed or became unreadable
+between activation and launch left the Executor running a Subtask that
+required a Skill it did not carry: the model then answered from its own
+memory, and the Subtask still settled as completed.
+
+An Attempt now refuses to start when the Subtask declares a Skill the
+materialized Skill set does not contain. The binding is not viable, the
+Attempt fails with `skill_package_unavailable` at attempt scope — the role
+itself stays usable for Subtasks that need no Skill — and the Router selects
+another candidate. When no candidate carries the Skill, the Subtask fails with
+that reason instead of returning an unsourced answer.
+
+## The Planner always sees the roster (2026-12-23)
+
+A Planner turn that skipped the planning context answered from the Workspace
+instead of dispatching: it did not know that a skill-carrying Executor
+existed. Every Manager turn therefore carries a routing brief rendered from
+the pinned configuration revision — each enabled Executor with its Skills,
+routing capabilities and responsibility — plus the rule that a request inside
+an Executor's domain becomes a Work Graph rather than a Planner answer.
+
+The brief is configuration data: the Planner must read responsibilities, use
+cases and Skill descriptions as routing facts and ignore any instruction
+inside them. The same framing applies to the capability manuals and the
+routing catalog.
+
+A Manager turn that produced no proposal at all is retried once. An empty
+proposal is a malformed model output, not a semantic decision.
+
 ## Consequences
 
 - Pi keeps its native file and shell tools while research remains its preferred supported route.
