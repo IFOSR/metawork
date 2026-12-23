@@ -53,6 +53,7 @@ export function buildConfigurationCatalog(
         id,
         ...(agentClass.responsibility ? { responsibility: agentClass.responsibility } : {}),
         routingCapabilities: profile.routableCapabilities,
+        skills: [...(agentClass.skills ?? [])].sort(),
         capabilityPreferences: profile.capabilities
           .filter(capability => (
             capability.support === 'supported'

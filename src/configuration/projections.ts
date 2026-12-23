@@ -125,6 +125,9 @@ export function buildControlConfigurationView(
           routingCapabilities: agentClass.kind === 'executor'
             ? executorCapabilityProfiles.get(id)?.routableCapabilities ?? []
             : [],
+          skills: agentClass.kind === 'executor' ? [...(agentClass.skills ?? [])].sort() : [],
+          primaryUseCases: agentClass.kind === 'executor' ? [...(agentClass.primaryUseCases ?? [])] : [],
+          avoidUseCases: agentClass.kind === 'executor' ? [...(agentClass.avoidUseCases ?? [])] : [],
           modelCapabilities: agentClass.kind === 'executor'
             ? executorCapabilityProfiles.get(id)?.modelCapabilities ?? {}
             : {},

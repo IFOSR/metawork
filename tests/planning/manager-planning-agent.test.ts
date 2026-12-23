@@ -139,7 +139,9 @@ describe('manager planning agent', () => {
   it('records provider calls even when the turn fails to submit a proposal', async () => {
     const recording = submitter([accepted]);
     await expect(agent('no-proposal').submit(context(), recording.submitter)).rejects.toThrow();
-    expect(recording.usage).toHaveLength(1);
+    // A turn that produced no proposal is retried once, so both model calls are
+    // accounted for; the Turn still fails and never submits a proposal.
+    expect(recording.usage).toHaveLength(2);
     expect(recording.usage[0]).toMatchObject({ counters: [
       { metric: 'input', value: '5' }, { metric: 'output', value: '2' },
     ] });
@@ -466,3 +468,33 @@ describe('manager MCP configuration', () => {
 function resolvePlannerMcpEntryForTest(): string {
   return process.cwd() + '/dist/planner-mcp.js';
 }
+
+describe('Manager routing brief', () => {
+  it('renders the enabled Executors and their skills into every Manager turn', () => {
+    const turn = toManagerTurn({
+      ...context(),
+      configuration: {
+        ...context().configuration,
+        routingCatalog: {
+          agentClasses: [
+            {
+              id: 'executor-kb',
+              responsibility: '从企业知识库检索公司内部文档并引用原文。',
+              routingCapabilities: ['document-processing'],
+              skills: ['zhixiang-knowledge'],
+            },
+            { id: 'executor-general', routingCapabilities: [], skills: [] },
+          ],
+        } as never,
+      },
+    }, { workspaceRoot: '/tmp/ws', permissionProfileRef: 'standard-agent' });
+    const prompt = renderTurnPrompt(turn);
+    // The Manager must know which skill package exists without reading the
+    // planning context first: a turn that skipped it answered from the
+    // Workspace instead of dispatching to the skill-carrying Executor.
+    expect(prompt).toContain('executor-kb');
+    expect(prompt).toContain('zhixiang-knowledge');
+    expect(prompt).toContain('从企业知识库检索公司内部文档并引用原文。');
+    expect(prompt).toContain('## Executors');
+  });
+});

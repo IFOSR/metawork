@@ -137,4 +137,17 @@ describe('Account production Router dispatch wiring', () => {
     expect(await fixture.dispatch(fixture.item)).toMatchObject({ binding: null, decision: { outcome: 'no_candidate' } });
     expect(fixture.decide).not.toHaveBeenCalled();
   });
+
+  it('excludes a binding whose result was uncertified instead of routing to it again', async () => {
+    const fixture = setup();
+    fixture.attempts.push({ attemptId: 'old', subtaskId: 'subtask', generationId: 'generation', graphRevision: 1,
+      terminalState: 'uncertified_result',
+      bindingFingerprint: authorizedExecutorBindingFingerprint(fixture.item.authorizedBinding),
+    } as ExecutorAttemptReceipt);
+    // The only candidate just produced an uncertified result: the Router must
+    // not be asked to pick it again, or a single-candidate Subtask spins.
+    fixture.state.subtask!.executorBindings = [fixture.item.authorizedBinding];
+    expect(await fixture.dispatch(fixture.item)).toMatchObject({ binding: null, decision: { outcome: 'no_candidate' } });
+    expect(fixture.decide).not.toHaveBeenCalled();
+  });
 });

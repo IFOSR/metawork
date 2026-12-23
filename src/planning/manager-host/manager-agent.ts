@@ -411,8 +411,12 @@ export function renderTurnPrompt(input: ManagerTurnInput): string {
     // or ask the user for write permission (2026-11-11).
     'execution writes: the Executor commits in this Conversation\'s Git worktree and the Runtime merges the result back into the Workspace; declare file work with workspaceEffect/fileOutputs and workspaceIntent.',
     'fileOutputs names the files a subtask delivers: list every concrete deliverable it writes (a generated document, a report file, a script). A written document is a file delivery, not an answer; an undeclared deliverable reaches the Workspace but is never registered as an artifact, so the user cannot preview or download it.',
+    'requiredSkills names the skill packages the Executor of a subtask must carry (the Executor list below states each enabled Executor with its skills). When the user asks about company-internal information — policies, regulations, processes, attendance, leave, salary, benefits, internal documents — and an Executor carries a skill package that can answer it (for example an enterprise knowledge-base retrieval skill), that Subtask MUST declare that skill in requiredSkills and run on the skill-carrying Executor. The Runtime only dispatches that Subtask to an Executor that owns every declared skill, so a wrong or unknown skill name leaves the Subtask unexecutable. Leave requiredSkills empty only for work that needs no specific skill package.',
     `permission profile: ${input.permissionProfileRef}`,
     `configuration revision: ${input.configurationRevision}`,
+    ...(input.routingBrief && input.routingBrief.length > 0
+      ? ['', '## Executors', ...input.routingBrief]
+      : []),
     `active tools: ${input.tools.join(', ') || '(none)'}`,
     '',
     '## Goal',

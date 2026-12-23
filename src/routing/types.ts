@@ -133,6 +133,12 @@ export interface ConfigurationCatalogAgentClass {
   id: string;
   responsibility?: string;
   routingCapabilities: RoutingCapabilityId[];
+  /**
+   * Skill packages this Executor carries. A Planner may require a Subtask to
+   * be executed by an Executor that owns specific skills; the catalog is where
+   * those skill names are published so the Planner can name them correctly.
+   */
+  skills: string[];
   capabilityPreferences: Array<{
     capabilityId: RoutingCapabilityId;
     disposition: 'preferred' | 'allowed' | 'avoid';

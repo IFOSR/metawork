@@ -159,6 +159,11 @@ export function fallbackOrReplan(
   }
   // Routing exhaustion is a structured no-candidate block, never an implicit
   // semantic replan or a default model. Router persists that outcome.
+  //
+  // The Router decides which of the remaining eligible routes runs; it excludes
+  // the bindings that already failed for this Subtask, so a Subtask with one
+  // remaining route cannot be re-dispatched onto it. A stale fallback dispatch
+  // here would otherwise spin on a single route.
   return decision(event, singleDispatchBatch(
     event, event.taskId!, subtask.id, event.authorizedBinding, 'fallback',
     event.attemptId!, 'recovery_packet', resourceGrantForSubtask(snapshot, subtask.id), null,

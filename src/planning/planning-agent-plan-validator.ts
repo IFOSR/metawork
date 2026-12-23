@@ -380,6 +380,25 @@ function validateRouting(
       errors.push(`no_capable_agent_class: subtask ${subtask.id} must be split at a Routing Capability handoff`);
     }
 
+    // Skill-aware routing: a required skill must exist in the catalog, and at
+    // least one Executor must carry every required skill. Otherwise the
+    // Subtask could never be dispatched.
+    const requiredSkills = subtask.requiredSkills ?? [];
+    collectDuplicateErrors(subtask.id, 'required Skill', requiredSkills, errors);
+    const knownSkills = new Set(catalog.agentClasses.flatMap(agentClass => agentClass.skills ?? []));
+    const unknownSkills = requiredSkills.filter(skill => !knownSkills.has(skill));
+    for (const skill of unknownSkills) {
+      errors.push(`subtask ${subtask.id} references unknown Skill: ${skill}`);
+    }
+    const skillEligible = catalog.agentClasses.filter(
+      agentClass => requiredSkills.every(skill => (agentClass.skills ?? []).includes(skill)),
+    );
+    if (requiredSkills.length > 0 && unknownSkills.length === 0 && skillEligible.length === 0) {
+      errors.push(
+        `no_skill_capable_agent_class: subtask ${subtask.id} requires skill(s) `
+        + `${requiredSkills.join(', ')} that no enabled Executor carries`,
+      );
+    }
   }
 }
 

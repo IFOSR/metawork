@@ -11,6 +11,13 @@ export interface RouterCandidate {
   readonly providerRef: string;
   readonly modelRef: string;
   readonly permissionProfileRef: string;
+  /**
+   * Skill packages this Executor carries. The Router weighs it against the
+   * Subtask goal so a skill-capable Executor wins over a generic one.
+   */
+  readonly skills?: readonly string[];
+  /** Short statement of what this Executor is for. */
+  readonly responsibility?: string;
 }
 
 export type RouteExclusionReason =

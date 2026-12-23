@@ -68,6 +68,13 @@ export interface ManagerTurnInput {
   readonly workspace: { readonly root: string };
   readonly permissionProfileRef: string;
   readonly configurationRevision: string;
+  /**
+   * Runtime-rendered routing brief: the enabled Executors of the pinned
+   * configuration revision with their skills and routing capabilities. The
+   * Manager sees it in every turn, so choosing a skill-aware Subtask never
+   * depends on the Manager choosing to read the planning context first.
+   */
+  readonly routingBrief?: readonly string[];
   readonly model: { readonly providerRef: string; readonly modelRef: string; readonly modelId?: string };
   readonly tools: readonly string[];
 }

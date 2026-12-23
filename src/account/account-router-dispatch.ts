@@ -58,7 +58,12 @@ export function createAccountRouteDispatcher(deps: {
           && attempt.attemptId !== item.attemptId
           && !(attempt.failure?.stage === 'context_preparation' && attempt.failure.attemptStarted === false
             && attempt.failure.externalSideEffect === false)
-          && ['executor_failed', 'heartbeat_lost', 'contract_blocked'].includes(attempt.terminalState))
+          // An uncertified result is a failed route for this Subtask too: the
+          // Executor ran and its completion did not satisfy the contract.
+          // Leaving it eligible lets the Router pick the same binding again
+          // and, when it is the only candidate, spin on one route forever.
+          && ['executor_failed', 'heartbeat_lost', 'contract_blocked', 'uncertified_result']
+            .includes(attempt.terminalState))
         .map(attempt => attempt.bindingFingerprint));
       const unavailable = deps.readExecutorStatuses
         ? unavailableAgentClasses(deps.readExecutorStatuses(item.configurationRevision), new Date().toISOString())
@@ -71,10 +76,20 @@ export function createAccountRouteDispatcher(deps: {
           excluded.set(binding.agentClassRef, 'provider_unavailable');
           return false;
         })
-        .map(binding => ({
-        agentClassRef: binding.agentClassRef, providerRef: binding.providerRef,
-        modelRef: binding.modelRef, permissionProfileRef: binding.permissionProfileRef,
-      }));
+        .map(binding => {
+          const agentClass = configuration.agentClasses?.[binding.agentClassRef];
+          return {
+            agentClassRef: binding.agentClassRef, providerRef: binding.providerRef,
+            modelRef: binding.modelRef, permissionProfileRef: binding.permissionProfileRef,
+            // Skill-aware routing: the Router must be able to see which
+            // Executor carries which skill, otherwise it can only judge the
+            // goal text and pick a generic Executor.
+            ...(agentClass?.skills?.length ? { skills: [...agentClass.skills].sort() } : {}),
+            ...(agentClass?.responsibility?.trim()
+              ? { responsibility: agentClass.responsibility.trim() }
+              : {}),
+          };
+        });
       if (candidates.some(candidate => !configuration.models[candidate.modelRef]
         || configuration.models[candidate.modelRef]!.providerRef !== candidate.providerRef)) return null;
       return {

@@ -14,6 +14,7 @@ import {
   type RejectedModelCandidate,
 } from './auto-model-resolver.js';
 import { projectConfigurationCandidates } from './configuration-candidate-projection.js';
+import { inferRoutingCapabilitiesFromText } from './routing-capability-semantics.js';
 import { requiredModelCapabilitiesForRoutingCapabilities } from './types.js';
 
 /**
@@ -79,7 +80,11 @@ export function planSubtaskCandidateGroups(input: {
   const classes = Object.entries(configuration.agentClasses)
     .filter(([, agentClass]) => agentClass.enabled && agentClass.kind === 'executor'
       && agentClass.transport === 'local-cli' && agentClass.driverId === 'pi-cli'
-      && subtask.requiredCapabilities.every(capability => agentClass.routingCapabilities.includes(capability)))
+      && subtask.requiredCapabilities.every(capability => agentClass.routingCapabilities.includes(capability))
+      // Skill-aware routing: a Subtask that names required skills may only run
+      // on an Executor that carries every one of them. The Planner declares the
+      // skill; this filter makes the declaration binding instead of advisory.
+      && (subtask.requiredSkills ?? []).every(skill => (agentClass.skills ?? []).includes(skill)))
     .sort(([left], [right]) => left.localeCompare(right));
   classes.forEach(([agentClassRef, agentClass], bindingIndex) => {
     const permissionProfileRef = agentClass.permissionProfileRef ?? '';
@@ -126,7 +131,7 @@ export function planSubtaskCandidateGroups(input: {
       rejected,
     });
   });
-  return groups;
+  return rankSubtaskCandidateGroups(groups, configuration, subtask);
 }
 
 /** Stable identity string for one eligible AgentClass + Provider + Model. */
@@ -166,4 +171,100 @@ function stableJsonStringify(value: unknown): string {
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([key, nested]) => `${JSON.stringify(key)}:${stableJsonStringify(nested)}`)
     .join(',')}}`;
+}
+
+/**
+ * 按匹配度给候选 AgentClass 排序，让最合适的角色排在绑定列表首位。
+ *
+ * 排序依据（从高到低）：
+ * 1. requiredSkills 覆盖数：Subtask 声明了 requiredSkills 时，携带全部所需
+ *    技能的角色排在没携带的前面（技能硬约束已在 filter 阶段生效，这里只区分
+ *    超额携带与刚好匹配的差距）。
+ * 2. 能力语义匹配数：Subtask 目标命中的路由能力，与角色自述适用场景隐含的
+ *    路由能力的交集大小。角色说“做公开网络调研”，目标也在做公开网络调研，
+ *    才算职能匹配。
+ * 3. 职能用词重合数：角色自述适用场景与子任务标题、目标的词素重合度。
+ *    只看适用场景，不看职责长文：职责里的通用词（获取、包括、来源）会让
+ *    任何角色都“看起来匹配”。
+ * 4. 交接降权：角色自述不承接的场景命中目标能力或用词时排到最后。
+ * 5. requiredCapabilities 覆盖数：路由能力覆盖越多，职能匹配度越高。
+ * 6. agentClassRef 字典序（稳定 tiebreak）。
+ *
+ * 纯排序、不淘汰：过滤已在 filter 阶段完成；排序只改变派发优先级。
+ */
+function rankSubtaskCandidateGroups(
+  groups: PlanSubtaskCandidateGroup[],
+  configuration: ControlConfigurationView,
+  subtask: WorkGraphSubtask,
+): PlanSubtaskCandidateGroup[] {
+  const requiredSkills = subtask.requiredSkills ?? [];
+  const requiredCapabilities = subtask.requiredCapabilities;
+  const goalKeywords = goalKeywordsFor(subtask);
+  const goalCapabilities = new Set(inferRoutingCapabilitiesFromText([
+    subtask.title,
+    subtask.goal,
+    ...subtask.acceptance.map(item => item.description),
+  ].join('\n')));
+  const scored = groups.map(group => {
+    const agentClass = configuration.agentClasses[group.agentClassRef];
+    const skills = agentClass?.skills ?? [];
+    const routing = agentClass?.routingCapabilities ?? [];
+    const skillCoverage = requiredSkills.filter(skill => skills.includes(skill)).length;
+    const capabilityCoverage = requiredCapabilities.filter(
+      capability => routing.includes(capability),
+    ).length;
+    const useCases = agentClass?.primaryUseCases ?? [];
+    const useCaseText = useCases.join('\n').toLowerCase();
+    const topicOverlap = goalKeywords.filter(keyword => useCaseText.includes(keyword)).length;
+    const useCaseCapabilities = new Set(useCases.flatMap(
+      useCase => inferRoutingCapabilitiesFromText(useCase),
+    ));
+    const semanticMatch = [...goalCapabilities].filter(
+      capability => useCaseCapabilities.has(capability),
+    ).length;
+    const avoidUseCases = agentClass?.avoidUseCases ?? [];
+    const avoidText = avoidUseCases.join('\n').toLowerCase();
+    const handoffOverlap = goalKeywords.filter(keyword => avoidText.includes(keyword)).length;
+    const avoidCapabilities = new Set(avoidUseCases.flatMap(
+      avoidUseCase => inferRoutingCapabilitiesFromText(avoidUseCase),
+    ));
+    const handoffMatch = [...goalCapabilities].filter(
+      capability => avoidCapabilities.has(capability),
+    ).length;
+    return {
+      group,
+      skillCoverage,
+      capabilityCoverage,
+      topicOverlap,
+      semanticMatch,
+      handoffOverlap,
+      handoffMatch,
+    };
+  });
+  scored.sort((left, right) => (
+    right.skillCoverage - left.skillCoverage
+    || right.semanticMatch - left.semanticMatch
+    || right.topicOverlap - left.topicOverlap
+    || left.handoffMatch - right.handoffMatch
+    || left.handoffOverlap - right.handoffOverlap
+    || right.capabilityCoverage - left.capabilityCoverage
+    || left.group.agentClassRef.localeCompare(right.group.agentClassRef)
+  ));
+  return scored.map(item => item.group);
+}
+
+/** 从子任务标题与目标中提取参与职能匹配的词元（中文按 2 字滑窗近似分词，英文按单词）。 */
+function goalKeywordsFor(subtask: WorkGraphSubtask): string[] {
+  const text = `${subtask.title}\n${subtask.goal}`.toLowerCase();
+  const words = text.match(/[a-z][a-z0-9-]{1,}/giu) ?? [];
+  const chinese = text.match(/[\u4e00-\u9fa5]{2,6}/gu) ?? [];
+  const segments: string[] = [];
+  for (const phrase of chinese) {
+    for (let size = 2; size <= Math.min(4, phrase.length); size += 1) {
+      for (let offset = 0; offset + size <= phrase.length; offset += 1) {
+        segments.push(phrase.slice(offset, offset + size));
+      }
+    }
+  }
+  return [...new Set([...words.map(word => word.toLowerCase()), ...segments])];
 }

@@ -17,6 +17,7 @@ import { ManagerHostError, type ManagerProposal, type ManagerTurnInput, type Man
 import type { ManagerSummaryInput, PlanningAgent, PlanningProposalSubmitter } from '../planning-agent.js';
 import type { PlannerProposalResult } from '../planner-proposal.js';
 import type { PlanningAgentPlan, PlanningContext } from '../planning-types.js';
+import type { PlannerConfigurationView } from '../../configuration/types.js';
 import { PlanningAgentPlanSchema } from '../planning-agent-plan-schema.js';
 import type { NormalizedCapabilityRequest } from '../../resource/types.js';
 import type { ManagerPermissionVerdict } from '../../resource/manager-permission-judge.js';
@@ -187,17 +188,27 @@ export class ManagerPlanningAgent implements PlanningAgent {
     feedback: readonly string[],
   ): Promise<ManagerProposal> {
     let result;
-    try {
-      await this.beforeModelCall?.(context, 'planning');
-      const turn = toManagerTurn(context, await this.resolveScope(context), feedback);
-      result = await this.agent.plan(turn, {
-        signal: context.signal,
-        ...(context.timeoutMs > 0 ? { timeoutMs: context.timeoutMs } : {}),
-        onUsage: usage => (submitter?.onUsage ?? context.onUsage)?.(toHarnessUsageEvent(usage, context)),
-        ...(submitter?.onProgress ? { onProgress: submitter.onProgress } : {}),
-      });
-    } catch (error) {
-      throw toPlannerRunError(error, context);
+    let attempt = 0;
+    for (;;) {
+      try {
+        await this.beforeModelCall?.(context, 'planning');
+        const turn = toManagerTurn(context, await this.resolveScope(context), feedback);
+        result = await this.agent.plan(turn, {
+          signal: context.signal,
+          ...(context.timeoutMs > 0 ? { timeoutMs: context.timeoutMs } : {}),
+          onUsage: usage => (submitter?.onUsage ?? context.onUsage)?.(toHarnessUsageEvent(usage, context)),
+          ...(submitter?.onProgress ? { onProgress: submitter.onProgress } : {}),
+        });
+        break;
+      } catch (error) {
+        attempt += 1;
+        // A Manager turn that produced no proposal is a malformed model output,
+        // not a semantic decision: the Manager never answered at all. One fresh
+        // turn repairs it — a model that emitted an empty proposal call once
+        // usually answers on the next turn. A second failure ends the Turn.
+        if (attempt < MAX_TURN_ATTEMPTS && isRecoverableTurnFailure(error)) continue;
+        throw toPlannerRunError(error, context);
+      }
     }
     // Schema failures are repair feedback, not a fatal turn: the admission
     // validator names the exact offending fields, `submit()` feeds them back and
@@ -206,6 +217,21 @@ export class ManagerPlanningAgent implements PlanningAgent {
     // "(root): Invalid input").
     return result;
   }
+}
+
+/** Attempts per Manager turn before the Turn fails for the user. */
+const MAX_TURN_ATTEMPTS = 2;
+
+/**
+ * True for a Manager failure a fresh turn can still recover from: the model
+ * produced no proposal at all, or the Pi host rejected the prompt.
+ */
+function isRecoverableTurnFailure(error: unknown): boolean {
+  if (!(error instanceof ManagerHostError)) return false;
+  if (error.code === 'manager_invalid_output') {
+    return error.retryable || error.message.includes('produced no proposal');
+  }
+  return error.code === 'manager_process_exit';
 }
 
 /** The Runtime owns this mapping; the Manager never reads configuration itself. */
@@ -253,6 +279,7 @@ export function toManagerTurn(
     workspace: { root: scope.workspaceRoot },
     permissionProfileRef: scope.permissionProfileRef,
     configurationRevision: context.configuration.revisionId,
+    routingBrief: renderRoutingBrief(context.configuration),
     model: {
       providerRef: model.providerRef,
       modelRef: model.id,
@@ -260,6 +287,40 @@ export function toManagerTurn(
     },
     tools: [...READ_ONLY_MANAGER_TOOLS],
   };
+}
+
+/**
+ * Compact Executor routing brief for the Manager turn.
+ *
+ * The Manager must be able to name the right skill package and the right role
+ * without a second round-trip. A Manager turn that skipped the planning
+ * context answered from the Workspace instead of dispatching to the Executor
+ * that owns the enterprise knowledge-base skill, so the brief is rendered from
+ * the pinned configuration revision on every turn. The full capability manual
+ * stays available through the planning context tool.
+ */
+function renderRoutingBrief(configuration: PlannerConfigurationView): readonly string[] {
+  const agentClasses = configuration.routingCatalog?.agentClasses ?? [];
+  if (agentClasses.length === 0) return [];
+  const lines: string[] = [
+    'Available Executors (pinned configuration revision; the Runtime dispatches a Subtask'
+    + ' only to an Executor that carries every skill it declares in requiredSkills):',
+    'Dispatcher rule: a request that falls into an Executor domain below must become a Work Graph'
+    + ' that runs on that Executor. You are the dispatcher, not the answerer: never answer such a'
+    + ' request yourself. no_action is only for greetings and thanks, a bare statement of'
+    + ' preferences or background, a question about MetaWork itself, or an explicit request to do'
+    + ' nothing — never for writing, research, analysis or any other deliverable.',
+  ];
+  for (const agentClass of agentClasses) {
+    const skills = agentClass.skills.length > 0 ? agentClass.skills.join(', ') : '(none)';
+    const capabilities = agentClass.routingCapabilities.length > 0
+      ? agentClass.routingCapabilities.join(', ')
+      : '(none)';
+    lines.push(`- ${agentClass.id} | skills: ${skills} | routing capabilities: ${capabilities}`);
+    const responsibility = agentClass.responsibility?.replace(/\s+/gu, ' ').trim();
+    if (responsibility) lines.push(`  职责: ${responsibility.slice(0, 400)}`);
+  }
+  return lines;
 }
 
 export function selectManagerModel(context: PlanningContext): { id: string; providerRef: string; modelId?: string } {

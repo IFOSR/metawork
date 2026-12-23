@@ -56,6 +56,40 @@ describe('validatePlanningAgentPlan schema 9', () => {
     expect(validatePlanningAgentPlan(plan(), configuration)).toEqual({ valid: true, errors: [] });
   });
 
+  it('accepts a Subtask whose required skill an Executor carries', () => {
+    const candidate = structuredClone(configuration);
+    candidate.routingCatalog.agentClasses[0]!.skills = ['zhixiang-knowledge'];
+    expect(validatePlanningAgentPlan(plan([subtask({ requiredSkills: ['zhixiang-knowledge'] })]), candidate))
+      .toEqual({ valid: true, errors: [] });
+  });
+
+  it('rejects a Subtask whose required skills no single Executor carries', () => {
+    const candidate = structuredClone(configuration);
+    candidate.routingCatalog.agentClasses[0]!.skills = ['zhixiang-knowledge'];
+    candidate.routingCatalog.agentClasses.push({
+      id: 'researcher',
+      routingCapabilities: ['workspace-engineering'],
+      primaryUseCases: [], avoidUseCases: [], affordances: [],
+      skills: ['pdf-extraction'],
+      modelPolicy: { mode: 'fixed', modelRef: 'engineering-model' },
+    } as typeof candidate.routingCatalog.agentClasses[number]);
+    const errors = validatePlanningAgentPlan(
+      plan([subtask({ requiredSkills: ['zhixiang-knowledge', 'pdf-extraction'] })]),
+      candidate,
+    ).errors;
+    expect(errors.join('\n')).toContain('no_skill_capable_agent_class');
+  });
+
+  it('rejects a Subtask that names a skill no Executor owns', () => {
+    const candidate = structuredClone(configuration);
+    candidate.routingCatalog.agentClasses[0]!.skills = ['zhixiang-knowledge'];
+    const errors = validatePlanningAgentPlan(
+      plan([subtask({ requiredSkills: ['unknown-skill'] })]),
+      candidate,
+    ).errors;
+    expect(errors.join('\n')).toContain('references unknown Skill: unknown-skill');
+  });
+
   it('rejects a run_in_target plan whose subtasks are all shared readers', () => {
     // Running or terminating a process needs exclusive Workspace access even
     // when it changes no file (2026-11-11: "stop the service" was admitted as a

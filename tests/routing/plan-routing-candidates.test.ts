@@ -173,6 +173,39 @@ describe('shared plan routing candidates', () => {
     expect(groups[1]!.eligible).toEqual([]);
   });
 
+  it('keeps only the AgentClasses that carry every required skill', () => {
+    const configuration = kernelConfiguration();
+    // A second pi-cli Executor: one carries the skill, one does not.
+    configuration.agentClasses['pi-kb'] = {
+      ...configuration.agentClasses['pi-general']!,
+      skills: ['zhixiang-knowledge'],
+    };
+    configuration.agentClasses['pi-general']!.skills = [];
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({ requiredSkills: ['zhixiang-knowledge'] }),
+    });
+    expect(groups.map(group => group.agentClassRef)).toEqual(['pi-kb']);
+    // pi-general carries no skill, so it is not a candidate for this Subtask.
+    expect(groups.find(group => group.agentClassRef === 'pi-general')).toBeUndefined();
+    expect(groups.find(group => group.agentClassRef === 'pi-kb')!.eligible.length).toBeGreaterThan(0);
+  });
+
+  it('leaves an unconstrained Subtask to every capable AgentClass', () => {
+    const configuration = kernelConfiguration();
+    configuration.agentClasses['pi-kb'] = {
+      ...configuration.agentClasses['pi-general']!,
+      skills: ['zhixiang-knowledge'],
+    };
+    configuration.agentClasses['pi-general']!.skills = [];
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask(),
+    });
+    expect(groups.map(group => group.agentClassRef)).toEqual(['pi-general', 'pi-kb']);
+    expect(groups.every(group => group.eligible.length > 0)).toBe(true);
+  });
+
   it('produces an order-independent candidate-set fingerprint', () => {
     const first = planRoutingCandidateSetFingerprint([
       { agentClassRef: 'b', providerRef: 'p', modelRef: 'm2' },
@@ -294,5 +327,84 @@ describe('Span probability ordering in AutoModelResolver', () => {
     });
     expect(result.binding?.modelRef).toBe('model-fast');
     expect(result.policyVersion).toBe('span-routing-v2');
+  });
+});
+
+describe('skill-aware dispatch ordering', () => {
+  it('ranks the AgentClass that carries the required skill first', () => {
+    const configuration = kernelConfiguration();
+    configuration.agentClasses['pi-kb'] = {
+      ...configuration.agentClasses['pi-general']!,
+      skills: ['zhixiang-knowledge'],
+    };
+    configuration.agentClasses['pi-general']!.skills = [];
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({ requiredSkills: ['zhixiang-knowledge'] }),
+    });
+    // The role without the skill is not eligible at all; the carrier leads.
+    expect(groups.map(group => group.agentClassRef)).toEqual(['pi-kb']);
+  });
+
+  it('ranks by the role whose use cases fit the Subtask goal', () => {
+    const configuration = kernelConfiguration();
+    const general = configuration.agentClasses['pi-general']!;
+    configuration.agentClasses['pi-gold'] = {
+      ...general,
+      primaryUseCases: ['gold price research'],
+      responsibility: 'Research the daily gold price of the Shanghai exchange.',
+    };
+    configuration.agentClasses['pi-general']!.primaryUseCases = ['meeting notes'];
+    configuration.agentClasses['pi-general']!.responsibility = 'Write meeting notes.';
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({ title: 'Research gold price', goal: 'Search the daily gold price trend.' }),
+    });
+    expect(groups[0]!.agentClassRef).toBe('pi-gold');
+  });
+});
+
+describe('skill-aware dispatch ordering', () => {
+  it('ranks a role whose hand-off cases match the Subtask goal last', () => {
+    const configuration = kernelConfiguration();
+    const general = configuration.agentClasses['pi-general']!;
+    configuration.agentClasses['pi-research'] = {
+      ...general,
+      primaryUseCases: ['公开网络调研与来源核验'],
+      avoidUseCases: [],
+    };
+    configuration.agentClasses['pi-general']!.primaryUseCases = ['会议通知与文案撰写'];
+    configuration.agentClasses['pi-general']!.avoidUseCases = ['公开网络调研与来源核验'];
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({ title: '公开网络调研', goal: '调研公开网络上的黄金价格并核验来源。' }),
+    });
+    // The role that declares this work as a hand-off must not lead.
+    expect(groups[0]!.agentClassRef).toBe('pi-research');
+    expect(groups[groups.length - 1]!.agentClassRef).toBe('pi-general');
+  });
+});
+
+describe('capability-aware dispatch ordering', () => {
+  it('ranks the role whose use cases imply the Subtask capability first', () => {
+    const configuration = kernelConfiguration();
+    const general = configuration.agentClasses['pi-general']!;
+    configuration.agentClasses['pi-research'] = {
+      ...general,
+      primaryUseCases: ['公开网络调研与来源核验'],
+      avoidUseCases: [],
+    };
+    configuration.agentClasses['pi-general']!.primaryUseCases = ['会议通知与文案撰写'];
+    configuration.agentClasses['pi-general']!.avoidUseCases = [];
+    const groups = planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({
+        title: '查询黄金价格',
+        goal: '通过网络搜索获取当前黄金价格数据，并标注数据来源和更新时间。',
+        requiredCapabilities: ['workspace-engineering'],
+      }),
+    });
+    // The role that publicly declares web research leads; the generic one is second.
+    expect(groups[0]!.agentClassRef).toBe('pi-research');
   });
 });

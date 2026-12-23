@@ -11,6 +11,7 @@ import {
   ROUTING_CAPABILITY_REGISTRY,
   type RoutingCapabilityId,
 } from './types.js';
+import { inferRoutingCapabilitiesFromText } from './routing-capability-semantics.js';
 import {
   compileExecutorCapabilityProfileCore,
   type EffectiveExecutorModel,
@@ -431,38 +432,8 @@ function isGeneratedPositiveAllowed(
 }
 
 function inferredSemanticCapabilities(value: string): RoutingCapabilityId[] {
-  const normalized = normalizeTarget(value);
-  return (Object.entries(ROUTING_CAPABILITY_SEMANTIC_PATTERNS) as Array<
-    [RoutingCapabilityId, readonly RegExp[]]
-  >)
-    .filter(([, patterns]) => patterns.some(pattern => pattern.test(normalized)))
-    .map(([capability]) => capability);
+  return inferRoutingCapabilitiesFromText(value);
 }
-
-const ROUTING_CAPABILITY_SEMANTIC_PATTERNS: Readonly<
-  Record<RoutingCapabilityId, readonly RegExp[]>
-> = {
-  'current-web-research': [
-    /\b(?:browse|public web|research|search|source verification|web)\b/iu,
-    /(?:公共网络|来源核验|搜索|检索|研究)/u,
-  ],
-  'image-editing': [
-    /\bimage edit(?:ing)?\b/iu,
-    /图片编辑/u,
-  ],
-  'image-generation': [
-    /\bimage generation\b/iu,
-    /图片生成/u,
-  ],
-  'document-processing': [
-    /\b(?:document|office|docx|pdf|spreadsheet|presentation)\b/iu,
-    /(?:文档|附件|文件|表格|演示文稿|合同|报告)/u,
-  ],
-  'workspace-engineering': [
-    /\b(?:code|coding|engineering|implementation|monorepo|refactor|repository|test|typescript)\b/iu,
-    /(?:代码|仓库|工程|实现|重构|测试)/u,
-  ],
-};
 
 function renderUnresolvedCapabilities(
   capabilities: PlannerExecutorCapabilityManual['capabilities'],

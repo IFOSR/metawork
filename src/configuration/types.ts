@@ -407,6 +407,12 @@ export interface ControlAgentClassConfiguration {
   modelPolicy: ModelPolicy;
   permissionProfileRef: string | null;
   routingCapabilities: RoutingCapabilityId[];
+  /** Skill packages this Executor carries; skill-aware routing matches on these. */
+  skills: string[];
+  /** The Executor self-declared use cases; routing ranks by how well they fit. */
+  primaryUseCases: string[];
+  /** The Executor self-declared hand-off cases; routing ranks them last. */
+  avoidUseCases: string[];
   modelCapabilities?: Record<string, ModelCapability[]>;
   enabled: boolean;
   transport: HarnessDefinition['transport'];

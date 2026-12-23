@@ -117,6 +117,8 @@ function buildEvaluationRequest(
     agentClassRef: candidate.agentClassRef,
     providerRef: candidate.providerRef,
     modelRef: candidate.modelRef,
+    ...(candidate.skills?.length ? { skills: [...candidate.skills].sort() } : {}),
+    ...(candidate.responsibility ? { responsibility: candidate.responsibility } : {}),
   }));
   const stateCandidates = Object.fromEntries(bindings.map(binding => [binding.questionId, {
     agentClass: binding.agentClassRef,
@@ -125,10 +127,18 @@ function buildEvaluationRequest(
     modelId: input.modelCatalog.find(candidate => (
       candidate.providerRef === binding.providerRef && candidate.modelRef === binding.modelRef
     ))?.modelId ?? binding.modelRef,
+    // Skill-aware routing: the decision model must see what each Executor is
+    // for and which skill packages it carries, otherwise it can only match the
+    // goal text and tends to pick a generic Executor.
+    ...(binding.skills?.length ? { skills: binding.skills } : {}),
+    ...(binding.responsibility ? { responsibility: binding.responsibility } : {}),
   }]));
   const criteria = Object.fromEntries(bindings.map(binding => [
     binding.questionId,
-    `Compare exactly ${binding.agentClassRef}/${binding.providerRef}/${binding.modelRef} for state.subtask; use state.candidates.${binding.questionId}.modelId as the provider model identity.`,
+    `Compare exactly ${binding.agentClassRef}/${binding.providerRef}/${binding.modelRef} for state.subtask; use state.candidates.${binding.questionId}.modelId as the provider model identity.`
+    + (binding.skills?.length
+      ? ` This Executor carries skill package(s): ${binding.skills.join(', ')} — prefer it when the subtask needs them.`
+      : ''),
   ]));
   return {
     model: '',

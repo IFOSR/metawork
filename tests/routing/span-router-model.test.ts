@@ -24,6 +24,42 @@ const request: RouteRequest = {
 };
 
 describe('SpanRouterModel', () => {
+  it('tells the decision model which skills each candidate carries', async () => {
+    const evaluate = vi.fn<SpanRoutingEvaluator['evaluate']>(async input => ({
+      subtasks: [{
+        subtaskId: input.requests[0]!.subtaskId,
+        candidateSetFingerprint: input.requests[0]!.candidateSetFingerprint,
+        status: 'advised',
+        resolvedModel: 'jev-v1',
+        candidates: [
+          { candidateId: 'c000', agentClassRef: 'executor-a', providerRef: 'provider-a', modelRef: 'model-a', probability: 0.9 },
+          { candidateId: 'c001', agentClassRef: 'executor-b', providerRef: 'provider-b', modelRef: 'model-b', probability: 0.1 },
+        ],
+      }],
+    }));
+    const model = new SpanRouterModel({ evaluator: { evaluate } });
+
+    await model.decide({
+      ...request,
+      candidates: [
+        { ...request.candidates[0]!, skills: ['zhixiang-knowledge'], responsibility: '检索企业知识库' },
+        request.candidates[1]!,
+      ],
+    }, new AbortController().signal);
+
+    const sent = evaluate.mock.calls[0]![0];
+    const state = sent.requests[0]!.request.state as {
+      candidates: Record<string, { skills?: string[]; responsibility?: string }>;
+    };
+    expect(state.candidates['c000']!.skills).toEqual(['zhixiang-knowledge']);
+    expect(state.candidates['c000']!.responsibility).toBe('检索企业知识库');
+    // The criteria text is what the model reads; it must name the skill.
+    const criteria = (sent.requests[0]!.request.questions as {
+      candidates: { criteria: Record<string, string> };
+    }).candidates.criteria;
+    expect(criteria['c000']).toContain('zhixiang-knowledge');
+  });
+
   it('selects the exact binding with the highest advised probability', async () => {
     const evaluate = vi.fn<SpanRoutingEvaluator['evaluate']>(async input => ({
       subtasks: [{

@@ -108,6 +108,14 @@ const SubtaskSchema = z.object({
   dependencies: z.array(DependencySchema),
   contextRefs: z.array(ContextRefSchema).max(12),
   requiredCapabilities: z.array(z.enum(ROUTING_CAPABILITY_IDS)).min(1),
+  requiredSkills: z.array(z.string().min(1).max(64)).max(8).default([]).describe(
+    'Skill packages the Executor of this Subtask must carry, e.g. ["zhixiang-knowledge"]. '
+    + 'Only an Executor that owns every listed skill may run this Subtask. Use this when the '
+    + 'deliverable needs a specific capability package (enterprise knowledge base retrieval, '
+    + 'document conversion, ...); the available skill names are listed per Executor in the '
+    + 'capability manual. Leave empty when no specific skill is needed — do not guess names. '
+    + 'A skill the Executor does not carry makes the Subtask unexecutable.',
+  ),
   workspaceEffect: z.enum(['read_only', 'write', 'unknown']).optional().describe(
     'Workspace access this node needs. read_only: pure reads, analysis or reports that may share the Workspace with other readers (private scratch writes only). write: exclusive Workspace access - file edits, OR running/terminating a process or service. A command that changes no files still needs write, because it must not run beside other attempts. unknown: exclusive. This does not select Harness tools.',
   ),
