@@ -295,3 +295,31 @@ describe('validatePlanningAgentPlan required skill names', () => {
     expect(errors.join('\n')).toContain('requiredSkills');
   });
 });
+
+describe('validatePlanningAgentPlan preferred AgentClass refs', () => {
+  it('accepts a preference that names roster Executors and keeps eligibility separate', () => {
+    const candidate = plan([subtask({
+      preferredAgentClassRefs: ['pi-research', 'pi-engineering'],
+      requiredSkills: ['zhixiang-knowledge'],
+    })]);
+    // 偏好只改顺序、不改资格：名字不认识的技能照样拒绝。
+    expect(validatePlanningAgentPlan(candidate, configuration).errors.join('\n'))
+      .toContain('no_skill_capable_agent_class');
+  });
+
+  it('rejects a preference that names an Executor outside the roster', () => {
+    const errors = validatePlanningAgentPlan(
+      plan([subtask({ preferredAgentClassRefs: ['ghost-executor'] })]),
+      configuration,
+    ).errors;
+    expect(errors.join('\n')).toContain('unknown AgentClass in preferredAgentClassRefs: ghost-executor');
+  });
+
+  it('rejects a duplicated preference entry', () => {
+    const errors = validatePlanningAgentPlan(
+      plan([subtask({ preferredAgentClassRefs: ['pi-research', 'pi-research'] })]),
+      configuration,
+    ).errors;
+    expect(errors.join('\n')).toContain('duplicate preferred AgentClass ref');
+  });
+});

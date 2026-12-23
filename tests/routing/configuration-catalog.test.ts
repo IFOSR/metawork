@@ -126,6 +126,8 @@ describe('configuration routing catalog', () => {
         {
           id: 'engineering',
           routingCapabilities: ['workspace-engineering'],
+          primaryUseCases: ['repository implementation'],
+          avoidUseCases: ['current public-web research'],
         capabilityPreferences: [{
           capabilityId: 'workspace-engineering',
           disposition: 'allowed',
@@ -256,5 +258,30 @@ describe('configuration routing catalog', () => {
     });
     expect(entry.profileFingerprint).toBe(manual.sourceFingerprint);
     expect(manual.skills).toEqual(entry.skills);
+  });
+});
+
+describe('catalog use-case facts', () => {
+  it('publishes bounded declared use cases so the Planner can order preferences', () => {
+    const candidate = snapshot();
+    candidate.config.agentClasses.engineering!.primaryUseCases = [
+      '代码仓库实现与测试修复',
+      `${'长'.repeat(200)}`, // 超长条目被截断，不撑爆 Planner 上下文
+    ];
+    candidate.config.agentClasses.engineering!.avoidUseCases = ['公开网络调研'];
+    const entry = buildConfigurationCatalog(candidate).agentClasses[0]!;
+    expect(entry.primaryUseCases).toHaveLength(2);
+    expect(entry.primaryUseCases![0]).toBe('代码仓库实现与测试修复');
+    expect(entry.primaryUseCases![1]!.length).toBeLessThanOrEqual(120);
+    expect(entry.avoidUseCases).toEqual(['公开网络调研']);
+  });
+
+  it('keeps an empty use-case list for a role that declares none', () => {
+    const candidate = snapshot();
+    candidate.config.agentClasses.engineering!.primaryUseCases = [];
+    candidate.config.agentClasses.engineering!.avoidUseCases = [];
+    const entry = buildConfigurationCatalog(candidate).agentClasses[0]!;
+    expect(entry.primaryUseCases).toEqual([]);
+    expect(entry.avoidUseCases).toEqual([]);
   });
 });

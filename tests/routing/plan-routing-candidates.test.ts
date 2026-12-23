@@ -8,6 +8,7 @@ import {
   planProposalFingerprint,
   planRoutingCandidateSetFingerprint,
   planSubtaskCandidateGroups,
+  applyPreferredAgentClassOrder,
   resolvePreferredModelRef,
 } from '../../src/routing/plan-routing-candidates.js';
 import type { KernelConfigurationView } from '../../src/configuration/types.js';
@@ -442,5 +443,42 @@ describe('capability-aware dispatch ordering', () => {
     });
     // The role that publicly declares web research leads; the generic one is second.
     expect(groups[0]!.agentClassRef).toBe('pi-research');
+  });
+});
+
+describe('Planner preference order', () => {
+  /** 三个语义相同的执行角色，排序函数只能靠声明区分它们的优先级。 */
+  function threeRoleGroups() {
+    const configuration = kernelConfiguration();
+    for (const ref of ['pi-a', 'pi-b', 'pi-c']) {
+      configuration.agentClasses[ref] = { ...configuration.agentClasses['pi-general']! };
+    }
+    delete configuration.agentClasses['pi-general'];
+    return planSubtaskCandidateGroups({
+      configuration,
+      subtask: subtask({ requiredCapabilities: ['workspace-engineering'] }),
+    });
+  }
+
+  it('re-orders the authorized groups by the declared preference and keeps the rest as fallback', () => {
+    const groups = threeRoleGroups();
+    // 排名顺序是字典序（pi-a, pi-b, pi-c）；声明把 pi-c 提到首选。
+    expect(groups.map(group => group.agentClassRef)).toEqual(['pi-a', 'pi-b', 'pi-c']);
+    const ordered = applyPreferredAgentClassOrder(groups, ['pi-c', 'pi-a']);
+    // 声明的顺序在前，未声明的候选按原排序拼在尾部 —— 兜底链不丢。
+    expect(ordered.map(group => group.agentClassRef)).toEqual(['pi-c', 'pi-a', 'pi-b']);
+  });
+
+  it('ignores declared refs that have no authorized candidate and keeps the fallback chain', () => {
+    const groups = threeRoleGroups();
+    const ordered = applyPreferredAgentClassOrder(groups, ['ghost-executor', 'pi-b']);
+    // 未知引用不产生授权，也不挤掉真实候选：尾部保持原排序。
+    expect(ordered.map(group => group.agentClassRef)).toEqual(['pi-b', 'pi-a', 'pi-c']);
+  });
+
+  it('returns the ranked order unchanged when the Planner declares no preference', () => {
+    const groups = threeRoleGroups();
+    expect(applyPreferredAgentClassOrder(groups, [])).toEqual(groups);
+    expect(applyPreferredAgentClassOrder(groups, undefined)).toEqual(groups);
   });
 });

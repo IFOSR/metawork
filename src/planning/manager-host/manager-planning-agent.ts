@@ -326,6 +326,16 @@ function renderRoutingBrief(configuration: PlannerConfigurationView): readonly s
     for (const skill of skills) {
       if (skill.description) lines.push(`  技能 ${skill.name}: ${skill.description.slice(0, 240)}`);
     }
+    // 适用/交接场景是 Planner 声明偏好顺序的依据：它要知道每个角色「管什么、
+    // 不管什么」才能排出有意义的偏好链。
+    const useCases = agentClass.primaryUseCases ?? [];
+    if (useCases.length > 0) {
+      lines.push(`  适用: ${useCases.slice(0, 4).join('；').slice(0, 240)}`);
+    }
+    const avoid = agentClass.avoidUseCases ?? [];
+    if (avoid.length > 0) {
+      lines.push(`  交接: ${avoid.slice(0, 4).join('；').slice(0, 240)}`);
+    }
     const responsibility = agentClass.responsibility?.replace(/\s+/gu, ' ').trim();
     if (responsibility) lines.push(`  职责: ${responsibility.slice(0, 400)}`);
   }

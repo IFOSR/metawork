@@ -216,3 +216,30 @@ describe('SpanRouterModel candidate facts', () => {
     expect(criteria['c000']).toContain('公司内部制度与规章条款查询');
   });
 });
+
+describe('SpanRouterModel preference order', () => {
+  it('tells the decision model that the candidate order is the Planner preference chain', async () => {
+    const evaluate = vi.fn<SpanRoutingEvaluator['evaluate']>(async input => ({
+      subtasks: [{
+        subtaskId: input.requests[0]!.subtaskId,
+        candidateSetFingerprint: input.requests[0]!.candidateSetFingerprint,
+        status: 'advised',
+        resolvedModel: 'jev-v1',
+        candidates: [
+          { candidateId: 'c000', agentClassRef: 'executor-a', providerRef: 'provider-a', modelRef: 'model-a', probability: 0.9 },
+          { candidateId: 'c001', agentClassRef: 'executor-b', providerRef: 'provider-b', modelRef: 'model-b', probability: 0.1 },
+        ],
+      }],
+    }));
+    const model = new SpanRouterModel({ evaluator: { evaluate } });
+    await model.decide(request, new AbortController().signal);
+
+    const sent = evaluate.mock.calls[0]![0];
+    const criteria = (sent.requests[0]!.request.questions as {
+      candidates: { criteria: Record<string, string> };
+    }).candidates.criteria;
+    // 授权绑定顺序就是 Planner 的偏好链（准入期已按声明重排）：
+    // 首位是首选，模型只在明显更优时才偏离。
+    expect(criteria['c000']).toContain("The candidates are listed in the Planner's preference order");
+  });
+});

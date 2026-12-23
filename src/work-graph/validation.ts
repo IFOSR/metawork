@@ -22,6 +22,7 @@ export type WorkGraphViolationCode =
   | 'invalid_key'
   | 'mergeable_same_agent_chain'
   | 'missing_entry_node'
+  | 'preferred_agent_class_refs_invalid'
   | 'required_skills_invalid'
   | 'self_dependency'
   | 'too_many_context_refs'
@@ -119,6 +120,15 @@ function validateSubtaskContract(
       || new Set(skills).size !== skills.length) {
       violations.push(violation('required_skills_invalid', [subtask.id], `${base}.requiredSkills`,
         'requiredSkills must contain unique Skill names (lowercase letters, digits and hyphens)'));
+    }
+  }
+  if (subtask.preferredAgentClassRefs !== undefined) {
+    const refs = subtask.preferredAgentClassRefs;
+    if (refs.length > 8
+      || refs.some(ref => ref.trim().length === 0 || ref.length > 64)
+      || new Set(refs).size !== refs.length) {
+      violations.push(violation('preferred_agent_class_refs_invalid', [subtask.id], `${base}.preferredAgentClassRefs`,
+        'preferredAgentClassRefs must contain unique AgentClass ids (at most 8, each 1-64 characters)'));
     }
   }
   if (subtask.contextRefs.length > 12) {

@@ -51,6 +51,17 @@ export interface WorkGraphSubtask {
    * Absent only on graphs authorized before this field existed.
    */
   requiredSkills?: string[];
+  /**
+   * Planner 声明的偏好顺序：第一项是首选，其余依次是回退链。
+   *
+   * 这是对「谁来做」的显式意图 —— Planner 见过用户目标与完整角色名册，它的
+   * 排序比任何文本启发式更有依据。声明只影响授权绑定的顺序，不改变资格：
+   * 硬资格仍由 requiredCapabilities / requiredSkills 把守，声明之外或不合格
+   * 的角色不会因为被点名而获得授权。未声明时按能力画像的匹配度排序。
+   *
+   * Absent only on graphs authorized before this field existed.
+   */
+  preferredAgentClassRefs?: string[];
   /** Absent on historical graphs; unknown keeps exclusive execution. */
   workspaceEffect?: 'read_only' | 'write' | 'unknown';
   deliveryKind: 'edit' | 'report';

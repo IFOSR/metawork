@@ -112,6 +112,9 @@ const SubtaskSchema = z.object({
     'The Skills this subtask MUST use, named exactly as they appear under 可用技能 in an Executor capability manual. Use [] when the subtask needs no Skill. A non-empty list is a hard routing constraint: only an Executor carrying every listed Skill can execute this subtask, and admission fails when none does. Declare a Skill when the subtask must obtain facts or perform a procedure through it; do not declare one merely because the subtask touches the same subject area.',
 
   ),
+  preferredAgentClassRefs: z.array(z.string().min(1).max(64)).max(8).default([]).describe(
+    'Your preferred Executor order for this subtask, named exactly as they appear in the Available Executors roster of this turn. The first entry is your first choice; the rest form the fallback chain. Eligibility is still governed by requiredCapabilities and requiredSkills: a listed Executor that is not authorized is skipped, and an unlisted one keeps its place after the listed ones. Use [] when you have no preference — routing then follows the capability match order.',
+  ),
   workspaceEffect: z.enum(['read_only', 'write', 'unknown']).optional().describe(
     'Workspace access this node needs. read_only: pure reads, analysis or reports that may share the Workspace with other readers (private scratch writes only). write: exclusive Workspace access - file edits, OR running/terminating a process or service. A command that changes no files still needs write, because it must not run beside other attempts. unknown: exclusive. This does not select Harness tools.',
   ),

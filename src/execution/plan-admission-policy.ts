@@ -21,7 +21,7 @@ import { writesWorkspace } from '../work-graph/workspace-effect.js';
 import type { ControlExecutorStatusProjection } from '../control/executor-status-projection.js';
 import { unavailableAgentClasses } from '../control/plan-routing-eligibility.js';
 import { resolveWorkspaceExecutionDecision } from '../control/workspace-execution-decision.js';
-import { planSubtaskCandidateGroups } from '../routing/plan-routing-candidates.js';
+import { planSubtaskCandidateGroups, applyPreferredAgentClassOrder } from '../routing/plan-routing-candidates.js';
 import type { RoutingResolutionAudit } from '../routing/auto-model-resolver.js';
 import { proposedTaskId } from './plan-proposal-store.js';
 import { resolvePublicRoutingIdentity } from '../configuration/public-routing-identity.js';
@@ -381,7 +381,10 @@ function resolveAuthorizedBindings(
   for (const subtask of workGraph.subtasks) {
     const bindings: AuthorizedExecutorBinding[] = [];
     const audits: RoutingResolutionAudit[] = [];
-    for (const group of planSubtaskCandidateGroups({ configuration, subtask })) {
+    for (const group of applyPreferredAgentClassOrder(
+      planSubtaskCandidateGroups({ configuration, subtask }),
+      subtask.preferredAgentClassRefs,
+    )) {
       for (const candidate of group.eligible) {
         const identity = {
           agentClassRef: group.agentClassRef,

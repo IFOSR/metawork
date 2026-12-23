@@ -193,6 +193,49 @@ function normalizeWorkspaceIntentNullableFields(
 }
 
 /**
+ * 营救放错位置的路由字段。
+ *
+ * 弱模型常把 `requiredCapabilities` / `requiredSkills` / `preferredAgentClassRefs`
+ * 写到 workGraph 层而不是每个子任务里（2026-12-23 真机实测）。这是机械错位，
+ * 不是语义错误：模型的意图是让每个子任务都带上这份路由声明。把它们拷进
+ * 缺失该字段的子任务（子任务已声明的优先），图层的残留删除。
+ *
+ * 不做这件事，提案会被结构校验拒绝，修复循环要再花一个慢回合才能修好 ——
+ * 对三次机会的修复预算来说太贵。
+ */
+const GRAPH_LEVEL_ROUTING_FIELDS = [
+  'requiredCapabilities',
+  'requiredSkills',
+  'preferredAgentClassRefs',
+] as const;
+
+function normalizeWorkGraphMisplacedRoutingFields(
+  workGraph: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!Array.isArray(workGraph.subtasks)) return workGraph;
+  const misplaced = GRAPH_LEVEL_ROUTING_FIELDS.filter(field => Array.isArray(workGraph[field]));
+  if (misplaced.length === 0) return workGraph;
+  let changed = false;
+  const subtasks = workGraph.subtasks.map(subtask => {
+    if (!isRecord(subtask)) return subtask;
+    const next: Record<string, unknown> = { ...subtask };
+    let subtaskChanged = false;
+    for (const field of misplaced) {
+      if (Array.isArray(next[field])) continue;
+      next[field] = [...workGraph[field] as unknown[]];
+      subtaskChanged = true;
+    }
+    if (!subtaskChanged) return subtask;
+    changed = true;
+    return next;
+  });
+  if (!changed) return workGraph;
+  const nextWorkGraph: Record<string, unknown> = { ...workGraph, subtasks };
+  for (const field of misplaced) delete nextWorkGraph[field];
+  return nextWorkGraph;
+}
+
+/**
  * 给没有声明 `requiredSkills` 的提案补空数组。
  *
  * 该字段是 Planner 工序单契约的一部分，但历史提案不带它。补默认值让旧提案
@@ -208,6 +251,24 @@ function normalizeWorkGraphRequiredSkills(
     if (!isRecord(subtask) || Array.isArray(subtask.requiredSkills)) return subtask;
     changed = true;
     return { ...subtask, requiredSkills: [] };
+  });
+  return changed ? { ...workGraph, subtasks } : workGraph;
+}
+
+/**
+ * 给没有声明 `preferredAgentClassRefs` 的提案补空数组。
+ *
+ * 语义等价于「Planner 没有偏好，按能力画像的匹配度排序」。
+ */
+function normalizeWorkGraphPreferredAgentClassRefs(
+  workGraph: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!Array.isArray(workGraph.subtasks)) return workGraph;
+  let changed = false;
+  const subtasks = workGraph.subtasks.map(subtask => {
+    if (!isRecord(subtask) || Array.isArray(subtask.preferredAgentClassRefs)) return subtask;
+    changed = true;
+    return { ...subtask, preferredAgentClassRefs: [] };
   });
   return changed ? { ...workGraph, subtasks } : workGraph;
 }
@@ -230,7 +291,8 @@ export function normalizePlanningAgentPlanInput(
   const withPriority = normalizeSchedulingPriority(withWorkspaceIntent);
   if (!isRecord(withPriority.workGraph)) return withPriority;
   const withKeys = normalizeWorkGraphMechanicalKeys(withPriority.workGraph);
-  const withSkills = normalizeWorkGraphRequiredSkills(withKeys);
+  const withRoutedFields = normalizeWorkGraphMisplacedRoutingFields(withKeys);
+  const withSkills = normalizeWorkGraphPreferredAgentClassRefs(normalizeWorkGraphRequiredSkills(withRoutedFields));
   const nextWorkGraph = revision && withSkills.configurationRevision !== revision
     ? { ...withSkills, configurationRevision: revision }
     : withSkills;

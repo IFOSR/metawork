@@ -145,6 +145,7 @@ function buildEvaluationRequest(
   const criteria = Object.fromEntries(bindings.map(binding => [
     binding.questionId,
     `Compare exactly ${binding.agentClassRef}/${binding.providerRef}/${binding.modelRef} for state.subtask; use state.candidates.${binding.questionId}.modelId as the provider model identity.`
+    + ` The candidates are listed in the Planner's preference order: the first is its first choice, so prefer an earlier candidate unless a later one is clearly better for the subtask.`
     + (binding.skills?.length
       ? ` This Executor carries skill package(s): ${binding.skills.map(skill => skill.name).join(', ')} — prefer it when the subtask needs them.`
       : '')

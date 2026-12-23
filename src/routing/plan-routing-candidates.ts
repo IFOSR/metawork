@@ -276,3 +276,34 @@ function goalKeywordsFor(subtask: WorkGraphSubtask): string[] {
   }
   return [...new Set([...words.map(word => word.toLowerCase()), ...segments])];
 }
+
+/**
+ * 按 Planner 声明的偏好顺序重排候选组（ADR-0018: ordered Preferred AgentClass
+ * List）。
+ *
+ * 声明只改顺序、不改资格：不在声明里的授权候选保持原排序拼在尾部，声明里
+ * 指向不存在候选的引用被忽略 —— 资格仍由 requiredCapabilities /
+ * requiredSkills 在过滤阶段把守，点名不能让不合格的角色获得授权。
+ *
+ * 未声明（空数组）时原样返回，走能力画像的匹配度排序。
+ */
+export function applyPreferredAgentClassOrder(
+  groups: readonly PlanSubtaskCandidateGroup[],
+  preferredAgentClassRefs: readonly string[] | undefined,
+): PlanSubtaskCandidateGroup[] {
+  const declared = [...new Set(preferredAgentClassRefs ?? [])];
+  if (declared.length === 0) return [...groups];
+  const byRef = new Map(groups.map(group => [group.agentClassRef, group]));
+  const ordered: PlanSubtaskCandidateGroup[] = [];
+  const used = new Set<string>();
+  for (const ref of declared) {
+    const group = byRef.get(ref);
+    if (!group || used.has(ref)) continue;
+    ordered.push(group);
+    used.add(ref);
+  }
+  for (const group of groups) {
+    if (!used.has(group.agentClassRef)) ordered.push(group);
+  }
+  return ordered;
+}

@@ -386,6 +386,7 @@ function validateRouting(
     // the same rule over the whole proposal.
   }
   validateRequiredSkills(subtasks, configuration, errors);
+  validatePreferredAgentClassRefs(subtasks, configuration, errors);
 }
 
 /**
@@ -413,6 +414,33 @@ function validateRequiredSkills(
       (agentClass.skills ?? []).some(entry => entry.name === skill)));
     if (eligible.length === 0) {
       errors.push(`no_skill_capable_agent_class: subtask ${subtask.id} requires Skill ${required.join(', ')} but no enabled Executor carries it`);
+    }
+  }
+}
+
+/**
+ * Planner 声明的偏好顺序必须指向目录里真实存在的启用 Executor。
+ *
+ * 指向未知角色是模型填错引用，与未知 Skill 同类：作为可修复错误反馈给
+ * Planner 在同一回合修一次，而不是让整轮失败。偏好只改顺序、不改资格，
+ * 所以这里不做资格判断 —— 资格在准入的候选过滤里。
+ */
+function validatePreferredAgentClassRefs(
+  subtasks: SubtaskProposal[],
+  configuration: PlannerConfigurationView,
+  errors: string[],
+): void {
+  const catalog = configuration.routingCatalog;
+  const knownRefs = new Set(catalog.agentClasses.map(agentClass => agentClass.id));
+
+  for (const subtask of subtasks) {
+    const preferred = subtask.preferredAgentClassRefs ?? [];
+    if (preferred.length === 0) continue;
+    collectDuplicateErrors(subtask.id, 'preferred AgentClass ref', preferred, errors);
+    for (const ref of preferred) {
+      if (!knownRefs.has(ref)) {
+        errors.push(`subtask ${subtask.id} references unknown AgentClass in preferredAgentClassRefs: ${ref}`);
+      }
     }
   }
 }

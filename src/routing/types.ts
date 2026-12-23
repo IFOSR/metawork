@@ -153,6 +153,15 @@ export interface ConfigurationCatalogAgentClass {
   id: string;
   responsibility?: string;
   routingCapabilities: RoutingCapabilityId[];
+  /**
+   * 该 Executor 自述的适用场景（有界副本）。
+   *
+   * Planner 声明 preferredAgentClassRefs 的依据：它要知道每个角色「管什么」
+   * 才能排出有意义的偏好链。决策请求与派发兜底排序读的是同一份事实。
+   */
+  primaryUseCases: readonly string[];
+  /** 该 Executor 自述的交接场景（有界副本）。 */
+  avoidUseCases: readonly string[];
   capabilityPreferences: Array<{
     capabilityId: RoutingCapabilityId;
     disposition: 'preferred' | 'allowed' | 'avoid';

@@ -66,6 +66,8 @@ export function buildConfigurationCatalog(
         modelCapabilities: profile.modelCapabilities,
         // 技能与画像同源：同一个 source fingerprint 同时覆盖手册与路由目录。
         ...(profile.skills.length > 0 ? { skills: profile.skills } : {}),
+        primaryUseCases: boundUseCases(agentClass.primaryUseCases),
+        avoidUseCases: boundUseCases(agentClass.avoidUseCases),
         profileFingerprint: profile.sourceFingerprint,
         modelPolicy: cloneModelPolicy(agentClass.modelPolicy),
       };
@@ -87,6 +89,18 @@ function isCatalogDisposition(
   value: string,
 ): value is 'preferred' | 'allowed' | 'avoid' {
   return value === 'preferred' || value === 'allowed' || value === 'avoid';
+}
+
+/** 有界的场景清单：目录是 Planner 的常驻上下文，不能被长文撑爆。 */
+const USE_CASE_COUNT_LIMIT = 8;
+const USE_CASE_CHARS_LIMIT = 120;
+
+function boundUseCases(values: readonly string[] | undefined): readonly string[] {
+  return (values ?? [])
+    .map(value => value.trim())
+    .filter(Boolean)
+    .slice(0, USE_CASE_COUNT_LIMIT)
+    .map(value => (value.length <= USE_CASE_CHARS_LIMIT ? value : `${value.slice(0, USE_CASE_CHARS_LIMIT - 3)}...`));
 }
 
 function cloneModelPolicy(modelPolicy: ModelPolicy): ModelPolicy {
