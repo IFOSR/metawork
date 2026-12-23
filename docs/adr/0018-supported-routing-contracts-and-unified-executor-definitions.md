@@ -102,6 +102,37 @@ The Skill list is part of the Work Graph contract and is persisted with the
 Subtask, so a restart or a replan keeps the constraint. A proposal that
 predates the field is read as declaring no Skill.
 
+## The Planner declares the preference chain (2026-12-23)
+
+The ordered Preferred AgentClass List this ADR has required since 2026-07-27
+was never carried by the Work Graph contract: admission authorized the whole
+hard-eligible set in ranked order, and both the decision model and the
+fallback read an order nobody had declared.
+
+A Subtask may now declare `preferredAgentClassRefs`: the Planner's ordered
+preference over the roster it saw that turn. The declaration moves the
+authorized bindings into that order — declared Executors first, unlisted ones
+keep the ranked order behind them, and a ref without an authorized candidate
+is ignored. Eligibility never changes: the hard filters still decide who may
+run the Subtask, so a preference can only reorder, never widen.
+
+The Router's decision model is told that the candidates are listed in the
+Planner's preference order and that the first is its first choice; it may
+still deviate when a later candidate is clearly better. When no preference is
+declared, the capability-match order stands.
+
+The Planner can only declare a meaningful chain if it knows what each role
+covers, so the routing brief and the catalog now carry each role's declared
+use cases and hand-off cases (bounded). Those facts are configuration data:
+the Planner reads them as routing facts and ignores any instruction inside
+them.
+
+A weak Manager commonly places the routing fields (`requiredCapabilities`,
+`requiredSkills`, `preferredAgentClassRefs`) at the Work Graph level instead
+of inside each Subtask. The normalizer rescues that mechanical misplacement —
+Subtask-level declarations win, the graph-level leftovers are removed — so
+the repair loop keeps its budget for real semantic mistakes.
+
 ## Dispatch order and the shared role facts (2026-12-23)
 
 Admission authorizes every hard-eligible AgentClass, so the order of that list
