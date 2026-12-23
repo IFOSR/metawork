@@ -125,10 +125,10 @@ export interface RuntimeHomeInput {
   providerRef?: string;
   modelId?: string;
   /**
-   * Skill 包物化清单。每个条目被拷贝到 `<homePath>/.agents/skills/<name>/`。
+   * Skill 包物化清单。每个条目被拷贝到 `<homePath>/.pi/agent/skills/<name>/`。
    *
-   * 落在 Pi 的 user scope（`~/.agents/skills`）而不是项目 scope：user scope
-   * 不需要 project trust 判定，而 attempt home 已在 Runtime 授权目录内。
+   * 落在 Pi 的 user scope（`<PI_CODING_AGENT_DIR>/skills`，默认
+   * `~/.pi/agent/skills`）而不是项目 scope：user scope 不需要 project trust
    */
   skillPackages?: readonly { name: string; rootPath: string }[];
 }

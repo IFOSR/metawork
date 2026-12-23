@@ -382,6 +382,61 @@ export function validateCompletionProtocol(input: {
   };
 }
 
+/**
+ * 补全"只缺完成标记"的交付。
+ *
+ * Executor 写完了答案却忘了尾部标记时，业务结果本身是完好的，缺的只是平台
+ * 用来授权下游的元数据。平台手里有事实（正文、产出的文件、工作区是否变化），
+ * 因此能确定性地补出 trailer，而不必把整个 Task 交回给人验收。
+ *
+ * 只修 trailer 缺陷：正文为空、验收/交接/产物不合规一律不动；模型写了失败
+ * 报告也保持失败。补出来的 evidence 只陈述平台掌握的事实，不替模型编造业务
+ * 结论。
+ */
+export function repairCompletionTrailer(input: {
+  rawResponse: string;
+  deliveryKind: 'edit' | 'report';
+  producedFiles?: readonly string[];
+  workspaceChanged?: boolean;
+}): { rawResponse: string; repaired: boolean; reason?: string } {
+  const parsed = parseCompletion(input.rawResponse);
+  if (!parsed.ok) {
+    return { rawResponse: input.rawResponse, repaired: false, reason: 'completion response is not parseable' };
+  }
+  if (parsed.report) {
+    return { rawResponse: input.rawResponse, repaired: false, reason: 'the response already carries a completion report' };
+  }
+  const body = parsed.body;
+  if (!body) {
+    return { rawResponse: input.rawResponse, repaired: false, reason: 'completion body is empty' };
+  }
+  const foreign = parsed.violations.find(violation => (
+    violation.path !== 'marker' && violation.path !== 'report'
+  ));
+  if (foreign) {
+    return {
+      rawResponse: input.rawResponse,
+      repaired: false,
+      reason: `completion carries a non-trailer violation: ${foreign.code}`,
+    };
+  }
+  const producedFiles = [...new Set(input.producedFiles ?? [])];
+  const evidence: string[] = [];
+  if (producedFiles.length > 0) evidence.push(`产出交付文件：${producedFiles.join('、')}`);
+  evidence.push(`Executor 已交付最终答复正文（${body.length} 字）`);
+  const zeroChangeEdit = input.deliveryKind !== 'report' && input.workspaceChanged === false;
+  const report = {
+    evidence,
+    noChangeReason: zeroChangeEdit
+      ? '平台补全完成标记：正文已交付，本次执行未产生工作区文件变更'
+      : null,
+  };
+  return {
+    rawResponse: `${body}\n\n${COMPLETION_MARKER_V4}\n${JSON.stringify(report)}`,
+    repaired: true,
+  };
+}
+
 const BUNDLED_MARKER_PREFIX = '<!-- metaclaw:completion:v4 ';
 const BUNDLED_MARKER_SUFFIX = ' -->';
 

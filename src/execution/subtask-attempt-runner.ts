@@ -41,6 +41,7 @@ import type { ExecutionRuntime } from './execution-runtime.js';
 import {
   COMPLETION_MARKER_V4,
   validateCompletionProtocol,
+  repairCompletionTrailer,
   type CompletionAssessment,
   type CompletionContractViolation,
   type CompletionHandoffV3,
@@ -1482,6 +1483,26 @@ export class SubtaskAttemptRunner {
         const dependency = candidate.dependencies.find(item => item.fromSubtaskId === subtask.id);
         return dependency ? [{ toSubtaskId: candidate.id, requiredItems: dependency.requiredItems }] : [];
       });
+      // An Executor that answered but forgot the completion trailer leaves the
+      // business result intact. The platform owns the facts it needs to close
+      // that gap, so it does not hand the whole Task back to a human.
+      const workspaceDeltaFacts = parseWorkspaceDelta(workspaceDelta);
+      const trailerRepair = repairCompletionTrailer({
+        rawResponse,
+        deliveryKind: subtask.deliveryKind,
+        producedFiles: (workspaceDeltaFacts?.changed ?? [])
+          .filter(entry => entry.afterHash !== null)
+          .map(entry => entry.path),
+        workspaceChanged: (workspaceDeltaFacts?.changed.length ?? 0) > 0,
+      });
+      if (trailerRepair.repaired) {
+        rawResponse = trailerRepair.rawResponse;
+        this.attemptRuntimeRepo.recordDiagnostics(
+          attemptId,
+          { completionTrailerRepaired: true },
+          new Date().toISOString(),
+        );
+      }
       const completion = validateCompletionProtocol({
         rawResponse,
         subtask,

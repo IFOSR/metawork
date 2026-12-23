@@ -157,9 +157,11 @@ export class PiCliDriver implements HarnessDriver {
   /**
    * 把 Skill 包物化到 attempt home 的 Pi user scope。
    *
-   * Pi 在启动时扫描 `<HOME>/.agents/skills/`，把每个包的 name 与
+   * Pi 1.5.0 的 loadSkills 只扫描 `<PI_CODING_AGENT_DIR>/skills`（驱动把它
+   * 设为 `<HOME>/.pi/agent`）与 `<cwd>/.pi/skills/`，把每个包的 name 与
    * description 注入系统提示（`<available_skills>`），模型据此决定是否
    * 读取完整说明书。user scope 不需要 project trust 判定。
+   * 注意不是 `.agents/skills`——Pi 1.5.0 不扫描该目录（2026-12-21 实测）。
    *
    * 拷贝而不是软链：attempt home 是每次 Attempt 独立的目录，软链会指向
    * 发布产物或用户目录，绕过 attempt 的资源边界。
@@ -169,7 +171,7 @@ export class PiCliDriver implements HarnessDriver {
     skillPackages: RuntimeHomeInput['skillPackages'],
   ): Promise<void> {
     if (!skillPackages || skillPackages.length === 0) return;
-    const skillsRoot = join(homePath, '.agents', 'skills');
+    const skillsRoot = join(homePath, '.pi', 'agent', 'skills');
     await mkdir(skillsRoot, { recursive: true, mode: 0o700 });
     for (const pkg of skillPackages) {
       if (!pkg.rootPath || !pkg.name) continue;

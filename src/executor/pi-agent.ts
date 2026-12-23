@@ -668,10 +668,63 @@ const resultReferenceGetTool = defineTool({
   async execute(_toolCallId, params) { return callEvidence("result_reference_get", params); },
 });
 
+// Completion-marker reminder.
+//
+// A long Executor session ends with a business answer, and the model then
+// stops before the completion trailer. The body is intact, but without the
+// trailer the Runtime cannot certify the Subtask, so the Task waits for a
+// human on a formatting defect.
+//
+// Pi settles an agent run through the agent_before_settle boundary, where an
+// extension may append an entry and ask for one more provider request. This
+// extension uses that seam to remind the model once, so the trailer is added
+// by the model that produced the answer instead of being reconstructed by the
+// platform.
+const COMPLETION_MARKER = "<!-- metaclaw:completion:v4 -->";
+const COMPLETION_REMINDER = [
+  "你的上一条最终答复缺少完成标记，业务正文是好的，但平台无法据此验收。",
+  "请重新输出一次最终答复：保留原正文不变，然后单独一行写下完成标记 " + COMPLETION_MARKER + "，",
+  '紧接着写严格 JSON（形如 {"evidence":["支撑依据"],"noChangeReason":null}），直到输出结束。',
+].join(" ");
+let completionReminderSent = false;
+
+function lastAssistantText(messages: readonly unknown[]): string {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index] as { role?: string; content?: unknown } | undefined;
+    if (!message || message.role !== "assistant") continue;
+    const content = message.content;
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return "";
+    return content
+      .map(part => {
+        if (typeof part === "string") return part;
+        const text = (part as { text?: unknown } | undefined)?.text;
+        return typeof text === "string" ? text : "";
+      })
+      .join("");
+  }
+  return "";
+}
+
 export default function (pi: ExtensionAPI) {
   if (typeof pi.on === "function") {
     pi.on("tool_call", event => { captureToolWrite("before", event.toolName, event.input); });
     pi.on("tool_result", event => { captureToolWrite("after", event.toolName, event.input); });
+    pi.on("agent_before_settle", event => {
+      if (completionReminderSent || !event.canContinue) return undefined;
+      const text = lastAssistantText(event.llmMessages ?? []);
+      if (!text || text.includes(COMPLETION_MARKER)) return undefined;
+      completionReminderSent = true;
+      return {
+        entries: [{
+          type: "custom_message",
+          customType: "metawork-completion-reminder",
+          content: COMPLETION_REMINDER,
+          display: false,
+        }],
+        continue: true,
+      };
+    });
   }
   if (process.env.METACLAW_PI_WEB_TOOLS_ENABLED !== "0") {
     pi.registerTool(webSearchTool);
