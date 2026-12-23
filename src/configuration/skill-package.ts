@@ -19,9 +19,14 @@
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { load as parseYaml } from 'js-yaml';
+import { SKILL_NAME_PATTERN } from '../routing/types.js';
 
-/** Skill 名称规则，与 Pi 的 `validateName` 保持一致。 */
-const SKILL_NAME_PATTERN = /^[a-z0-9-]{1,64}$/u;
+/**
+ * Skill 名称规则，与 Pi 的 `validateName` 保持一致。
+ *
+ * 权威定义在路由层（Skill 属于路由语义）；这里转出以保持既有引用面。
+ */
+export { SKILL_NAME_PATTERN } from '../routing/types.js';
 
 /** frontmatter 中 MetaWork 扩展的凭据声明。 */
 export interface SkillCredentialDeclaration {

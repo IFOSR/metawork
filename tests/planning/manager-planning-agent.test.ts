@@ -481,7 +481,7 @@ describe('Manager routing brief', () => {
               id: 'executor-kb',
               responsibility: '从企业知识库检索公司内部文档并引用原文。',
               routingCapabilities: ['document-processing'],
-              skills: ['zhixiang-knowledge'],
+              skills: [{ name: 'zhixiang-knowledge', description: '企业知识库检索与原文引用' }],
             },
             { id: 'executor-general', routingCapabilities: [], skills: [] },
           ],
@@ -494,6 +494,8 @@ describe('Manager routing brief', () => {
     // Workspace instead of dispatching to the skill-carrying Executor.
     expect(prompt).toContain('executor-kb');
     expect(prompt).toContain('zhixiang-knowledge');
+    // 技能描述比名字更能决定要不要指定它，因此简报里也带描述。
+    expect(prompt).toContain('企业知识库检索与原文引用');
     expect(prompt).toContain('从企业知识库检索公司内部文档并引用原文。');
     expect(prompt).toContain('## Executors');
   });

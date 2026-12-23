@@ -11,12 +11,9 @@ export interface RouterCandidate {
   readonly providerRef: string;
   readonly modelRef: string;
   readonly permissionProfileRef: string;
-  /**
-   * Skill packages this Executor carries. The Router weighs it against the
-   * Subtask goal so a skill-capable Executor wins over a generic one.
-   */
+  /** 该 Executor 携带的 Skill 名字。语义路由模型唯一的 Executor 侧事实。 */
   readonly skills?: readonly string[];
-  /** Short statement of what this Executor is for. */
+  /** 该 Executor 的职责说明：模型据此判断哪个角色真正对得上子任务目标。 */
   readonly responsibility?: string;
 }
 
@@ -36,6 +33,8 @@ export interface RouteRequest {
   readonly attemptOrdinal: number;
   readonly goal: string;
   readonly acceptance: readonly string[];
+  /** 该工序声明的必需 Skill。准入期已据此筛过候选，这里只作语义提示。 */
+  readonly requiredSkills?: readonly string[];
   readonly configurationRevision: string;
   readonly candidates: readonly RouterCandidate[];
   readonly excluded: readonly { agentClassRef: string; reason: RouteExclusionReason }[];

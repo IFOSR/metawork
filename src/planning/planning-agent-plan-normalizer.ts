@@ -192,6 +192,26 @@ function normalizeWorkspaceIntentNullableFields(
   };
 }
 
+/**
+ * 给没有声明 `requiredSkills` 的提案补空数组。
+ *
+ * 该字段是 Planner 工序单契约的一部分，但历史提案不带它。补默认值让旧提案
+ * 继续通过结构校验，而不是被当成非法提案拒绝；语义上它等价于「这个工序不
+ * 依赖任何 Skill」。
+ */
+function normalizeWorkGraphRequiredSkills(
+  workGraph: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!Array.isArray(workGraph.subtasks)) return workGraph;
+  let changed = false;
+  const subtasks = workGraph.subtasks.map(subtask => {
+    if (!isRecord(subtask) || Array.isArray(subtask.requiredSkills)) return subtask;
+    changed = true;
+    return { ...subtask, requiredSkills: [] };
+  });
+  return changed ? { ...workGraph, subtasks } : workGraph;
+}
+
 export function normalizePlanningAgentPlanInput(
   value: unknown,
   options: { configurationRevision?: string | null; id?: string } = {},
@@ -210,9 +230,10 @@ export function normalizePlanningAgentPlanInput(
   const withPriority = normalizeSchedulingPriority(withWorkspaceIntent);
   if (!isRecord(withPriority.workGraph)) return withPriority;
   const withKeys = normalizeWorkGraphMechanicalKeys(withPriority.workGraph);
-  const nextWorkGraph = revision && withKeys.configurationRevision !== revision
-    ? { ...withKeys, configurationRevision: revision }
-    : withKeys;
+  const withSkills = normalizeWorkGraphRequiredSkills(withKeys);
+  const nextWorkGraph = revision && withSkills.configurationRevision !== revision
+    ? { ...withSkills, configurationRevision: revision }
+    : withSkills;
   if (nextWorkGraph === withPriority.workGraph) return withPriority;
   return { ...withPriority, workGraph: nextWorkGraph };
 }

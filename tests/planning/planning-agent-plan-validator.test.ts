@@ -56,21 +56,14 @@ describe('validatePlanningAgentPlan schema 9', () => {
     expect(validatePlanningAgentPlan(plan(), configuration)).toEqual({ valid: true, errors: [] });
   });
 
-  it('accepts a Subtask whose required skill an Executor carries', () => {
-    const candidate = structuredClone(configuration);
-    candidate.routingCatalog.agentClasses[0]!.skills = ['zhixiang-knowledge'];
-    expect(validatePlanningAgentPlan(plan([subtask({ requiredSkills: ['zhixiang-knowledge'] })]), candidate))
-      .toEqual({ valid: true, errors: [] });
-  });
-
   it('rejects a Subtask whose required skills no single Executor carries', () => {
     const candidate = structuredClone(configuration);
-    candidate.routingCatalog.agentClasses[0]!.skills = ['zhixiang-knowledge'];
+    candidate.routingCatalog.agentClasses[0]!.skills = [{ name: 'zhixiang-knowledge', description: '知识库检索' }];
     candidate.routingCatalog.agentClasses.push({
       id: 'researcher',
       routingCapabilities: ['workspace-engineering'],
       primaryUseCases: [], avoidUseCases: [], affordances: [],
-      skills: ['pdf-extraction'],
+      skills: [{ name: 'pdf-extraction', description: 'PDF 解析' }],
       modelPolicy: { mode: 'fixed', modelRef: 'engineering-model' },
     } as typeof candidate.routingCatalog.agentClasses[number]);
     const errors = validatePlanningAgentPlan(
@@ -82,12 +75,14 @@ describe('validatePlanningAgentPlan schema 9', () => {
 
   it('rejects a Subtask that names a skill no Executor owns', () => {
     const candidate = structuredClone(configuration);
-    candidate.routingCatalog.agentClasses[0]!.skills = ['zhixiang-knowledge'];
+    candidate.routingCatalog.agentClasses[0]!.skills = [
+      { name: 'zhixiang-knowledge', description: '知识库检索' },
+    ];
     const errors = validatePlanningAgentPlan(
       plan([subtask({ requiredSkills: ['unknown-skill'] })]),
       candidate,
     ).errors;
-    expect(errors.join('\n')).toContain('references unknown Skill: unknown-skill');
+    expect(errors.join('\n')).toContain('unknown-skill');
   });
 
   it('rejects a run_in_target plan whose subtasks are all shared readers', () => {
@@ -241,5 +236,62 @@ describe('validatePlanningAgentPlan schema 9', () => {
     const emptyReason = { ...validNoAction, reason: '   ' };
     expect(validatePlanningAgentPlan(emptyReason, configuration).errors.join('\n'))
       .toContain('no_action requires a non-empty reason');
+  });
+});
+
+describe('validatePlanningAgentPlan required skills', () => {
+  const skillConfiguration: PlannerConfigurationView = {
+    ...configuration,
+    routingCatalog: {
+      ...configuration.routingCatalog,
+      agentClasses: [
+        { ...configuration.routingCatalog.agentClasses[0]!, skills: [{ name: 'zhixiang-knowledge', description: '知识库检索' }] },
+      ],
+    },
+  };
+
+  it('accepts a subtask that declares a Skill an Executor carries', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge'] })]);
+    expect(validatePlanningAgentPlan(candidate, skillConfiguration)).toEqual({ valid: true, errors: [] });
+  });
+
+  it('rejects a subtask that declares a Skill no Executor carries', () => {
+    const candidate = plan([subtask({ requiredSkills: ['unknown-skill'] })]);
+    const errors = validatePlanningAgentPlan(candidate, skillConfiguration).errors;
+    expect(errors.join('\n')).toContain('no_skill_capable_agent_class');
+    expect(errors.join('\n')).toContain('unknown-skill');
+  });
+
+  it('rejects a declared Skill that no enabled Executor carries', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, configuration).errors;
+    expect(errors.join('\n')).toContain('no_skill_capable_agent_class');
+    expect(errors.join('\n')).toContain('zhixiang-knowledge');
+  });
+
+  it('rejects a duplicated Skill declaration', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge', 'zhixiang-knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, skillConfiguration).errors;
+    expect(errors.join('\n')).toContain('contains duplicate Skill: zhixiang-knowledge');
+  });
+
+  it('treats a proposal without the field as declaring no Skill', () => {
+    const candidate = plan([subtask()]);
+    delete (candidate.workGraph!.subtasks[0] as { requiredSkills?: string[] }).requiredSkills;
+    expect(validatePlanningAgentPlan(candidate, skillConfiguration)).toEqual({ valid: true, errors: [] });
+  });
+});
+
+describe('validatePlanningAgentPlan required skill names', () => {
+  it('rejects a malformed Skill name at the schema boundary', () => {
+    const candidate = plan([subtask({ requiredSkills: ['Zhixiang Knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, configuration).errors;
+    expect(errors.join('\n')).toContain('requiredSkills');
+  });
+
+  it('rejects a duplicated Skill declaration at the schema boundary', () => {
+    const candidate = plan([subtask({ requiredSkills: ['zhixiang-knowledge', 'zhixiang-knowledge'] })]);
+    const errors = validatePlanningAgentPlan(candidate, configuration).errors;
+    expect(errors.join('\n')).toContain('requiredSkills');
   });
 });

@@ -2,6 +2,7 @@ import { isModelExecutionConstraint } from './model-execution-constraints.js';
 import type {
   AgentClassDefinition,
   ModelCapability,
+  SkillDescriptor,
 } from '../configuration/types.js';
 import type {
   ExecutorManualAssertionTopic,
@@ -72,6 +73,7 @@ export function buildExecutorCapabilityManual(
     profile.capabilities,
     userProfile,
     profile.sourceFingerprint,
+    profile.skills,
   );
   // Valid configuration can produce a large manual, especially with Chinese
   // model evidence. Preserve its full semantics rather than blocking activation.
@@ -81,6 +83,7 @@ export function buildExecutorCapabilityManual(
     sourceFingerprint: profile.sourceFingerprint,
     routableCapabilities: profile.routableCapabilities,
     capabilities: profile.capabilities,
+    skills: profile.skills,
     markdown,
     tags: {
       bestFit: toTags(renderBestFit(
@@ -105,6 +108,7 @@ function renderManual(
   capabilities: PlannerExecutorCapabilityManual['capabilities'],
   userProfile: AgentClassDefinition['executorManual'],
   sourceFingerprint: string,
+  skills: readonly SkillDescriptor[],
 ): string {
   const { agentClass } = input;
   const assertions = userProfile?.assertions ?? [];
@@ -132,7 +136,7 @@ function renderManual(
       : []),
     '',
     '## 稳定能力',
-    ...renderReliableCapabilities(agentClass, models, routingCapabilities),
+    ...renderReliableCapabilities(agentClass, models, routingCapabilities, skills),
     '',
     '## 模型配置',
     ...renderModelProfile(agentClass, models, capabilities, assertions),
@@ -180,6 +184,7 @@ function renderReliableCapabilities(
   agentClass: AgentClassDefinition,
   models: EffectiveExecutorModel[],
   routingCapabilities: readonly RoutingCapabilityId[],
+  skills: readonly SkillDescriptor[],
 ): string[] {
   const lines = [
     ...routingCapabilities.map(capability => (
@@ -187,6 +192,15 @@ function renderReliableCapabilities(
     )),
     ...agentClass.plannerAffordances.map(affordance => `- Planner 可用能力：\`${affordance}\``),
   ];
+  // 技能描述写在这一段：它是 Executor 稳定具备的能力，且「稳定能力」不会被
+  // Planner 侧的画像压缩丢弃（压缩只丢「适合任务」「不适合或应交接」「路由
+  // 说明」）。Planner 据此判断某个子任务是否必须先经该技能取回事实来源。
+  if (skills.length > 0) {
+    lines.push('', '可用技能（描述即路由依据）：');
+    for (const skill of skills) {
+      lines.push(`- \`${skill.name}\`：${skill.description || '（无描述）'}`);
+    }
+  }
   const common = intersectCapabilities(models.map(entry => entry.model.capabilities))
     .filter(isModelExecutionConstraint);
   if (models.length > 1) {

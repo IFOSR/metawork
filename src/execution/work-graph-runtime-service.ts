@@ -287,7 +287,6 @@ function subtaskToProposal(subtask: Subtask): SubtaskProposal {
     contextRefs: subtask.contextRefs,
     requiredCapabilities: subtask.requiredCapabilities as SubtaskProposal['requiredCapabilities'],
     ...(subtask.requiredSkills ? { requiredSkills: subtask.requiredSkills } : {}),
-
     deliveryKind: subtask.deliveryKind,
     workspaceEffect: subtask.workspaceEffect,
     fileOutputs: subtask.fileOutputs,

@@ -3,6 +3,7 @@ import type {
   ConfigurationRoutingCatalog,
   ExecutorAffordanceId,
   RoutingCapabilityId,
+  SkillDescriptor,
 } from '../routing/types.js';
 import type { OpenRouterPublicFacts } from './openrouter-model-catalog.js';
 
@@ -334,7 +335,24 @@ export type ConfigurationSnapshot = Readonly<{
   revisionId: ConfigurationRevisionId;
   contentHash: string;
   config: AnyFusionConfigurationV2;
+  /**
+   * 该修订钉住的 Skill 目录（名称 + 描述）。
+   *
+   * Skill 描述来自 SKILL.md —— 它随发布产物或用户目录变化，不是配置字段。
+   * 但 Planner 的路由依据必须与 Executor 实际物化的能力同源，所以目录在
+   * 激活时解析一次并钉进修订，此后该修订的画像不再随磁盘漂移。
+   *
+   * 旧修订没有该文件时为空目录：能力画像退回到「只列技能名」。
+   */
+  skills?: readonly SkillDescriptor[];
 }>;
+
+/**
+ * 一个 Skill 的可路由事实。
+ *
+ * 定义在路由层（Skill 属于路由语义）；这里转出以保持既有引用面。
+ */
+export type { SkillDescriptor } from '../routing/types.js';
 
 export interface PlannerModelProfile {
   id: string;
@@ -372,6 +390,13 @@ export interface PlannerExecutorCapabilityManual {
   markdown: string;
   sourceFingerprint: string;
   routableCapabilities: RoutingCapabilityId[];
+  /**
+   * 该 Executor 携带的 Skill 及其描述。
+   *
+   * 描述是 Skill 包的 frontmatter —— 做什么、何时用。它是 Planner 判断
+   * 「这个子任务要不要指定 Executor 先经该技能取回事实来源」的依据。
+   */
+  skills?: readonly SkillDescriptor[];
   capabilities: Array<{
     capabilityId: RoutingCapabilityId;
     support: 'supported' | 'unsupported';
@@ -407,11 +432,16 @@ export interface ControlAgentClassConfiguration {
   modelPolicy: ModelPolicy;
   permissionProfileRef: string | null;
   routingCapabilities: RoutingCapabilityId[];
-  /** Skill packages this Executor carries; skill-aware routing matches on these. */
-  skills: string[];
-  /** The Executor self-declared use cases; routing ranks by how well they fit. */
+  /**
+   * 该 Executor 携带的 Skill 名字（绑定期事实）。
+   *
+   * 用配置里的名字列表而不是画像里的描述版：准入期的技能约束必须与物化
+   * 依据同源，否则会出现「名字对但包未物化」的假阳性。
+   */
+  skills?: readonly string[];
+  /** 该 Executor 自述的适用场景；派发排序按它与目标的匹配度排角色。 */
   primaryUseCases: string[];
-  /** The Executor self-declared hand-off cases; routing ranks them last. */
+  /** 该 Executor 自述的交接场景；命中目标时该角色排到最后。 */
   avoidUseCases: string[];
   modelCapabilities?: Record<string, ModelCapability[]>;
   enabled: boolean;
@@ -500,8 +530,11 @@ export type RuntimePrivateConfigurationBinding = Readonly<{
   /**
    * 该 AgentClass 携带的 Skill 包清单。Executor 物化时按此拷贝到
    * attempt home 的 Pi user scope。
+   *
+   * 描述（Skill 包 frontmatter）一并带出：Executor 的 attempt 上下文要
+   * 明确「这个技能负责哪类事实」，否则模型只知道技能存在，不知道何时用。
    */
-  skillPackages?: readonly Readonly<{ name: string; rootPath: string }>[];
+  skillPackages?: readonly Readonly<{ name: string; description: string; rootPath: string }>[];
 }>;
 
 export type ConfigurationServicePort = Readonly<{

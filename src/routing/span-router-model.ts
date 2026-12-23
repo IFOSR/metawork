@@ -127,9 +127,8 @@ function buildEvaluationRequest(
     modelId: input.modelCatalog.find(candidate => (
       candidate.providerRef === binding.providerRef && candidate.modelRef === binding.modelRef
     ))?.modelId ?? binding.modelRef,
-    // Skill-aware routing: the decision model must see what each Executor is
-    // for and which skill packages it carries, otherwise it can only match the
-    // goal text and tends to pick a generic Executor.
+    // 候选携带的 Skill 与职责：模型此前只看到角色名与模型名，无法判断哪个
+    // Executor 真正具备该工序需要的能力。
     ...(binding.skills?.length ? { skills: binding.skills } : {}),
     ...(binding.responsibility ? { responsibility: binding.responsibility } : {}),
   }]));
@@ -147,6 +146,7 @@ function buildEvaluationRequest(
         goal: bound(redactSensitiveText(input.goal), 1_200),
         acceptance: input.acceptance.slice(0, 8).map(item => bound(redactSensitiveText(item), 240)),
         attemptOrdinal: input.attemptOrdinal,
+        ...(input.requiredSkills?.length ? { requiredSkills: [...input.requiredSkills] } : {}),
       },
       candidates: stateCandidates,
     },

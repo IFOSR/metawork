@@ -1,6 +1,7 @@
 import type {
   ModelCapability,
   PlannerExecutorCapabilityManual,
+  SkillDescriptor,
 } from '../configuration/types.js';
 import {
   buildExecutorCapabilityManual,
@@ -18,6 +19,8 @@ export interface ExecutorCapabilityProfile {
   routableCapabilities: PlannerExecutorCapabilityManual['routableCapabilities'];
   capabilities: PlannerExecutorCapabilityManual['capabilities'];
   modelCapabilities: Record<string, ModelCapability[]>;
+  /** 本 Executor 携带的技能及其描述。 */
+  skills: readonly SkillDescriptor[];
   manual: PlannerExecutorCapabilityManual;
 }
 
@@ -36,6 +39,11 @@ export function compileExecutorCapabilityProfile(
       `Executor capability profile routing projection mismatch: ${input.agentClassRef}`,
     );
   }
+  if (!sameSkills(manual.skills ?? [], core.skills)) {
+    throw new Error(
+      `Executor capability profile skill projection mismatch: ${input.agentClassRef}`,
+    );
+  }
   return {
     schemaVersion: 1,
     agentClassRef: core.agentClassRef,
@@ -44,6 +52,7 @@ export function compileExecutorCapabilityProfile(
     routableCapabilities: core.routableCapabilities,
     capabilities: core.capabilities,
     modelCapabilities: core.modelCapabilities,
+    skills: core.skills,
     manual,
   };
 }
@@ -54,4 +63,15 @@ function sameCapabilities(
 ): boolean {
   return left.length === right.length
     && left.every((capability, index) => capability === right[index]);
+}
+
+function sameSkills(
+  left: readonly SkillDescriptor[],
+  right: readonly SkillDescriptor[],
+): boolean {
+  return left.length === right.length
+    && left.every((skill, index) => (
+      skill.name === right[index]?.name
+      && skill.description === right[index]?.description
+    ));
 }

@@ -194,6 +194,48 @@ describe('FileConfigurationRepository', () => {
     const snapshot = await repository.getActiveSnapshot();
     expect(snapshot).toBeTruthy();
   });
+
+  it('reads the skill catalog pinned into the revision', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'anyfusion-config-repository-'));
+    roots.push(root);
+    const repository = new FileConfigurationRepository(join(root, 'config'));
+    await repository.initialize();
+
+    await repository.writeRevision({
+      revisionId: 'revision-skills',
+      contentHash: 'hash-skills',
+      files: {
+        'config.yaml': dump(config(), { noRefs: true, sortKeys: true }),
+        'skills.json': JSON.stringify({
+          schemaVersion: 1,
+          skills: [{ name: 'zhixiang-knowledge', description: '检索公司内部资料。' }],
+        }),
+      },
+    });
+
+    const snapshot = await repository.readSnapshot('revision-skills');
+    expect(snapshot.skills).toEqual([
+      { name: 'zhixiang-knowledge', description: '检索公司内部资料。' },
+    ]);
+  });
+
+  it('degrades to an empty skill catalog for a revision written before pinning', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'anyfusion-config-repository-'));
+    roots.push(root);
+    const repository = new FileConfigurationRepository(join(root, 'config'));
+    await repository.initialize();
+
+    await repository.writeRevision({
+      revisionId: 'revision-legacy',
+      contentHash: 'hash-legacy',
+      files: {
+        'config.yaml': dump(config(), { noRefs: true, sortKeys: true }),
+      },
+    });
+
+    const snapshot = await repository.readSnapshot('revision-legacy');
+    expect(snapshot.skills).toEqual([]);
+  });
 });
 
 async function removeImmutableTree(root: string): Promise<void> {

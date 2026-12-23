@@ -53,7 +53,7 @@ function rowToSubtask(row: SubtaskRow): Subtask {
     dependencies: parseJson<WorkGraphDependency[]>(row.dependencies_json, []),
     contextRefs: parseJson<ContextRef[]>(row.context_refs_json, []),
     requiredCapabilities: parseList(row.required_capabilities_json),
-    ...(row.required_skills_json ? { requiredSkills: parseList(row.required_skills_json) } : {}),
+    ...(row.required_skills_json === null ? {} : { requiredSkills: parseList(row.required_skills_json) }),
     executorBindings: parseJson(row.executor_bindings_json, []),
     deliveryKind: row.delivery_kind,
     ...(row.workspace_effect == null ? {} : { workspaceEffect: row.workspace_effect }),

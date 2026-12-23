@@ -42,9 +42,13 @@ export interface WorkGraphSubtask {
   contextRefs: ContextRef[];
   requiredCapabilities: RoutingCapabilityId[];
   /**
-   * Skills the Executor running this Subtask must carry. Absent on graphs
-   * planned before the skill-aware routing contract; an empty list means the
-   * Subtask is not skill-constrained.
+   * 这个工序必须使用的 Skill。
+   *
+   * 名字取自 Executor 能力画像的「可用技能」段。声明即约束：准入期只有携带
+   * 全部所需 Skill 的 Executor 才能成为该工序的候选；没有任何 Executor 承载
+   * 时准入失败。空数组表示该工序不依赖任何 Skill。
+   *
+   * Absent only on graphs authorized before this field existed.
    */
   requiredSkills?: string[];
   /** Absent on historical graphs; unknown keeps exclusive execution. */

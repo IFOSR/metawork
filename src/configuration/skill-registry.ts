@@ -13,11 +13,12 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   discoverSkillPackages,
+  SKILL_NAME_PATTERN,
   type SkillPackageResolver,
 } from './skill-package.js';
 
 const UserSkillSchema = z.object({
-  name: z.string().regex(/^[a-z0-9-]{1,64}$/u),
+  name: z.string().regex(SKILL_NAME_PATTERN),
   path: z.string().trim().min(1).max(1024),
 }).strict();
 
@@ -95,7 +96,7 @@ export function validateUserSkill(input: {
   path: string;
 }): UserSkillRegistration {
   const name = input.name.trim();
-  if (!/^[a-z0-9-]{1,64}$/u.test(name)) {
+  if (!SKILL_NAME_PATTERN.test(name)) {
     throw new Error('Skill 名称只能包含小写字母、数字和连字符');
   }
   const path = input.path.trim();

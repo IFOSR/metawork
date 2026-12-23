@@ -123,6 +123,7 @@ export async function resolveRuntimePrivateConfigurationBinding(
     environment,
     skillPackages: skillPackageList.map(pkg => Object.freeze({
       name: pkg.name,
+      description: pkg.description,
       rootPath: pkg.rootPath,
     })),
     manifest: Object.freeze({

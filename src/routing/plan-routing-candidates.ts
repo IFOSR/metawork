@@ -77,14 +77,18 @@ export function planSubtaskCandidateGroups(input: {
     ].join('\n'),
   };
   const groups: PlanSubtaskCandidateGroup[] = [];
+  // 技能约束：声明了必需 Skill 的工序只有携带全部所需 Skill 的 Executor 才能
+  // 承接。能力画像里的「可用」不等于「这次能拿到」——Executor 实际携带的
+  // Skill 才是该工序能否完成的依据。
+  const requiredSkills = subtask.requiredSkills ?? [];
   const classes = Object.entries(configuration.agentClasses)
     .filter(([, agentClass]) => agentClass.enabled && agentClass.kind === 'executor'
       && agentClass.transport === 'local-cli' && agentClass.driverId === 'pi-cli'
       && subtask.requiredCapabilities.every(capability => agentClass.routingCapabilities.includes(capability))
-      // Skill-aware routing: a Subtask that names required skills may only run
-      // on an Executor that carries every one of them. The Planner declares the
-      // skill; this filter makes the declaration binding instead of advisory.
-      && (subtask.requiredSkills ?? []).every(skill => (agentClass.skills ?? []).includes(skill)))
+      // 技能约束：声明了必需 Skill 的工序只有携带全部所需 Skill 的 Executor 才能
+      // 承接。能力画像里的「可用」不等于「这次能拿到」——Executor 实际携带的
+      // Skill 才是该工序能否完成的依据。
+      && requiredSkills.every(skill => (agentClass.skills ?? []).includes(skill)))
     .sort(([left], [right]) => left.localeCompare(right));
   classes.forEach(([agentClassRef, agentClass], bindingIndex) => {
     const permissionProfileRef = agentClass.permissionProfileRef ?? '';

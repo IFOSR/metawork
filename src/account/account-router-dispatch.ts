@@ -14,7 +14,7 @@ import {
 import type { ControlExecutorStatusProjection } from '../control/executor-status-projection.js';
 
 type RoutingSubtask = Pick<Subtask, 'id' | 'taskId' | 'generationId' | 'graphRevision'
-  | 'status' | 'goal' | 'acceptance' | 'executorBindings'>;
+  | 'status' | 'goal' | 'acceptance' | 'requiredSkills' | 'executorBindings'>;
 type RoutingRevision = Pick<WorkGraphRevisionRecord, 'generationId' | 'revision' | 'configurationRevision'>;
 
 /** Account composition supplies synchronous owner reads, including at commit. */
@@ -81,10 +81,10 @@ export function createAccountRouteDispatcher(deps: {
           return {
             agentClassRef: binding.agentClassRef, providerRef: binding.providerRef,
             modelRef: binding.modelRef, permissionProfileRef: binding.permissionProfileRef,
-            // Skill-aware routing: the Router must be able to see which
-            // Executor carries which skill, otherwise it can only judge the
-            // goal text and pick a generic Executor.
-            ...(agentClass?.skills?.length ? { skills: [...agentClass.skills].sort() } : {}),
+            // 候选携带的技能与职责是语义路由模型仅有的 Executor 侧事实：它看不到
+            // 能力画像，只能看到名字、职责和模型。带上它们，它才可能在多个候选
+            // 间选对，而不是只按目标文本挑一个通用角色。
+            skills: [...(agentClass?.skills ?? [])],
             ...(agentClass?.responsibility?.trim()
               ? { responsibility: agentClass.responsibility.trim() }
               : {}),
@@ -96,6 +96,7 @@ export function createAccountRouteDispatcher(deps: {
         taskId: item.taskId, generationId: item.generationId, subtaskId: item.subtaskId,
         graphRevision: revision.revision, attemptOrdinal: stableAttemptOrdinal(item.attemptId),
         goal: subtask.goal, acceptance: subtask.acceptance.map(criterion => criterion.description),
+        requiredSkills: [...(subtask.requiredSkills ?? [])],
         configurationRevision: revision.configurationRevision, candidates,
         excluded: [...excluded].map(([agentClassRef, reason]) => ({ agentClassRef, reason })),
         modelCatalog: candidates.map(candidate => ({

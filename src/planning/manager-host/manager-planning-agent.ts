@@ -312,11 +312,17 @@ function renderRoutingBrief(configuration: PlannerConfigurationView): readonly s
     + ' nothing — never for writing, research, analysis or any other deliverable.',
   ];
   for (const agentClass of agentClasses) {
-    const skills = agentClass.skills.length > 0 ? agentClass.skills.join(', ') : '(none)';
+    const skills = agentClass.skills ?? [];
     const capabilities = agentClass.routingCapabilities.length > 0
       ? agentClass.routingCapabilities.join(', ')
       : '(none)';
-    lines.push(`- ${agentClass.id} | skills: ${skills} | routing capabilities: ${capabilities}`);
+    lines.push(`- ${agentClass.id} | skills: ${skills.length > 0
+      ? skills.map(skill => skill.name).join(', ')
+      : '(none)'} | routing capabilities: ${capabilities}`);
+    // 技能描述就是「这个技能负责哪类事实」，比名字更能决定要不要指定它。
+    for (const skill of skills) {
+      if (skill.description) lines.push(`  技能 ${skill.name}: ${skill.description.slice(0, 240)}`);
+    }
     const responsibility = agentClass.responsibility?.replace(/\s+/gu, ' ').trim();
     if (responsibility) lines.push(`  职责: ${responsibility.slice(0, 400)}`);
   }

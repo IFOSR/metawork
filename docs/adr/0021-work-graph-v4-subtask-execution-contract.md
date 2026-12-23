@@ -180,3 +180,23 @@ Consequences:
   `backfillOutgoingHandoffs()`, which rebuilds missing rows from the upstream
   attempt's certified safe projection and reports (never guesses) the ones it
   cannot rebuild.
+
+### Required Skill declaration amendment (2026-12-18)
+
+A Subtask declares `requiredSkills`: the Skill names it must use. The list is
+part of the Subtask contract, is persisted with the Subtask, and is a hard
+routing constraint rather than a hint (ADR-0018).
+
+- The Planner names the Skills exactly as they appear under 可用技能 in an
+  Executor capability manual, and uses `[]` when the Subtask needs none.
+- Admission keeps only the AgentClasses that carry every declared Skill. When
+  none does, admission fails with `no_skill_capable_agent_class` instead of
+  routing the Subtask to an Executor that cannot perform it.
+- The Executor attempt context names the required Skills beside the Skills it
+  actually carries, and reports a missing one instead of substituting another
+  source.
+- A graph authorized before this field existed declares no Skill: the stored
+  value is empty, and the Subtask keeps its previous routing behavior.
+
+The Work Graph wire object does not gain a schema-version field: the Subtask
+shape widens the same way `workspaceEffect` and `fileOutputs` did.

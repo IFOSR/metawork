@@ -103,7 +103,7 @@ export interface SubtaskExecutionContext {
   taskBackground: { id: string; title: string; goal: string; instruction: 'background_only' };
   currentSubtask: Pick<
     Subtask,
-    'id' | 'title' | 'goal' | 'deliveryKind' | 'fileOutputs' | 'requiredCapabilities' | 'acceptance'
+    'id' | 'title' | 'goal' | 'deliveryKind' | 'fileOutputs' | 'requiredCapabilities' | 'requiredSkills' | 'acceptance'
   >;
   incomingHandoffs: PersistedSubtaskHandoff[];
   outgoingHandoffRequirements: Array<{ toSubtaskId: string; requiredItems: WorkGraphRequiredItem[] }>;
@@ -285,6 +285,7 @@ export class SubtaskExecutionContextBuilder {
           deliveryKind: input.subtask.deliveryKind,
           fileOutputs: input.subtask.fileOutputs,
           requiredCapabilities: input.subtask.requiredCapabilities,
+          requiredSkills: input.subtask.requiredSkills,
           acceptance: input.subtask.acceptance,
           ...input.currentSubtaskOverride,
         },

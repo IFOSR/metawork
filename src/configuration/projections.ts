@@ -25,6 +25,7 @@ export function buildExecutorManualPreview(
     models: snapshot.config.models, providers: snapshot.config.providers,
     harness: snapshot.config.harnesses[agentClass.harnessRef],
     configurationRevision: snapshot.revisionId,
+    skills: snapshot.skills,
   }).manual;
 }
 
@@ -65,6 +66,7 @@ export function buildPlannerConfigurationView(
         providers: snapshot.config.providers,
         harness: snapshot.config.harnesses[agentClass.harnessRef],
         configurationRevision: snapshot.revisionId,
+        skills: snapshot.skills,
       }),
     ]));
   const executorCapabilityManuals = [...executorCapabilityProfiles.values()]
@@ -101,6 +103,7 @@ export function buildControlConfigurationView(
         providers: snapshot.config.providers,
         harness: snapshot.config.harnesses[agentClass.harnessRef],
         configurationRevision: snapshot.revisionId,
+        skills: snapshot.skills,
       }),
     ]));
   const agentClasses = Object.fromEntries(
@@ -125,7 +128,8 @@ export function buildControlConfigurationView(
           routingCapabilities: agentClass.kind === 'executor'
             ? executorCapabilityProfiles.get(id)?.routableCapabilities ?? []
             : [],
-          skills: agentClass.kind === 'executor' ? [...(agentClass.skills ?? [])].sort() : [],
+          // 技能约束与物化依据同源：绑定期的 AgentClass 绑定，不取画像描述。
+          skills: [...agentClass.skills],
           primaryUseCases: agentClass.kind === 'executor' ? [...(agentClass.primaryUseCases ?? [])] : [],
           avoidUseCases: agentClass.kind === 'executor' ? [...(agentClass.avoidUseCases ?? [])] : [],
           modelCapabilities: agentClass.kind === 'executor'
