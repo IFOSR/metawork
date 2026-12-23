@@ -42,16 +42,16 @@ describe('SpanRouterModel', () => {
     await model.decide({
       ...request,
       candidates: [
-        { ...request.candidates[0]!, skills: ['zhixiang-knowledge'], responsibility: '检索企业知识库' },
+        { ...request.candidates[0]!, skills: [{ name: 'zhixiang-knowledge', description: '企业知识库检索' }], responsibility: '检索企业知识库' },
         request.candidates[1]!,
       ],
     }, new AbortController().signal);
 
     const sent = evaluate.mock.calls[0]![0];
     const state = sent.requests[0]!.request.state as {
-      candidates: Record<string, { skills?: string[]; responsibility?: string }>;
+      candidates: Record<string, { skills?: { name: string; description: string }[]; responsibility?: string }>;
     };
-    expect(state.candidates['c000']!.skills).toEqual(['zhixiang-knowledge']);
+    expect(state.candidates['c000']!.skills).toEqual([{ name: 'zhixiang-knowledge', description: '企业知识库检索' }]);
     expect(state.candidates['c000']!.responsibility).toBe('检索企业知识库');
     // The criteria text is what the model reads; it must name the skill.
     const criteria = (sent.requests[0]!.request.questions as {
@@ -157,19 +157,62 @@ describe('SpanRouterModel candidate facts', () => {
       ...request,
       requiredSkills: ['zhixiang-knowledge'],
       candidates: [
-        { ...request.candidates[0]!, skills: ['zhixiang-knowledge'] },
+        { ...request.candidates[0]!, skills: [{ name: 'zhixiang-knowledge', description: '企业知识库检索' }] },
         { ...request.candidates[1]!, skills: [] },
       ],
     }, new AbortController().signal);
 
     const state = evaluate.mock.calls[0]![0].requests[0]!.request.state as {
       subtask: { requiredSkills?: string[] };
-      candidates: Record<string, { skills?: string[] }>;
+      candidates: Record<string, { skills?: { name: string; description: string }[] }>;
     };
     expect(state.subtask.requiredSkills).toEqual(['zhixiang-knowledge']);
-    expect(state.candidates['c000']!.skills).toEqual(['zhixiang-knowledge']);
+    expect(state.candidates['c000']!.skills).toEqual([{ name: 'zhixiang-knowledge', description: '企业知识库检索' }]);
     // A candidate without Skills stays visible as such instead of being
     // silently treated as equivalent to one that carries them.
     expect(state.candidates['c001']!.skills).toBeUndefined();
+  });
+});
+
+describe('SpanRouterModel candidate facts', () => {
+  it('gives the decision model the same use-case facts the dispatch ordering uses', async () => {
+    const evaluate = vi.fn<SpanRoutingEvaluator['evaluate']>(async input => ({
+      subtasks: [{
+        subtaskId: input.requests[0]!.subtaskId,
+        candidateSetFingerprint: input.requests[0]!.candidateSetFingerprint,
+        status: 'advised',
+        resolvedModel: 'jev-v1',
+        candidates: [
+          { candidateId: 'c000', agentClassRef: 'executor-a', providerRef: 'provider-a', modelRef: 'model-a', probability: 0.9 },
+          { candidateId: 'c001', agentClassRef: 'executor-b', providerRef: 'provider-b', modelRef: 'model-b', probability: 0.1 },
+        ],
+      }],
+    }));
+    const model = new SpanRouterModel({ evaluator: { evaluate } });
+
+    await model.decide({
+      ...request,
+      candidates: [
+        {
+          ...request.candidates[0]!,
+          primaryUseCases: ['公开网络调研与来源核验'],
+          avoidUseCases: ['公司内部制度与规章条款查询'],
+        },
+        request.candidates[1]!,
+      ],
+    }, new AbortController().signal);
+
+    const sent = evaluate.mock.calls[0]![0];
+    const state = sent.requests[0]!.request.state as {
+      candidates: Record<string, { primaryUseCases?: string[]; avoidUseCases?: string[] }>;
+    };
+    // 决策模型与兜底排序必须读同一份角色事实，否则两条路径会选出不同角色。
+    expect(state.candidates['c000']!.primaryUseCases).toEqual(['公开网络调研与来源核验']);
+    expect(state.candidates['c000']!.avoidUseCases).toEqual(['公司内部制度与规章条款查询']);
+    const criteria = (sent.requests[0]!.request.questions as {
+      candidates: { criteria: Record<string, string> };
+    }).candidates.criteria;
+    expect(criteria['c000']).toContain('公开网络调研与来源核验');
+    expect(criteria['c000']).toContain('公司内部制度与规章条款查询');
   });
 });

@@ -151,7 +151,7 @@ describe('shared plan routing candidates', () => {
     // Only the packaged Pi driver is eligible, so both roles use it here.
     configuration.agentClasses['codex-fast']!.driverId = 'pi-cli';
     // The knowledge lookup role carries the Skill; the general role does not.
-    configuration.agentClasses['codex-fast']!.skills = ['zhixiang-knowledge'];
+    configuration.agentClasses['codex-fast']!.skills = [{ name: 'zhixiang-knowledge', description: '知识库检索' }];
     configuration.agentClasses['pi-general']!.skills = [];
 
     const groups = planSubtaskCandidateGroups({
@@ -214,7 +214,7 @@ describe('shared plan routing candidates', () => {
     // A second pi-cli Executor: one carries the skill, one does not.
     configuration.agentClasses['pi-kb'] = {
       ...configuration.agentClasses['pi-general']!,
-      skills: ['zhixiang-knowledge'],
+      skills: [{ name: 'zhixiang-knowledge', description: '知识库检索' }],
     };
     configuration.agentClasses['pi-general']!.skills = [];
     const groups = planSubtaskCandidateGroups({
@@ -231,7 +231,7 @@ describe('shared plan routing candidates', () => {
     const configuration = kernelConfiguration();
     configuration.agentClasses['pi-kb'] = {
       ...configuration.agentClasses['pi-general']!,
-      skills: ['zhixiang-knowledge'],
+      skills: [{ name: 'zhixiang-knowledge', description: '知识库检索' }],
     };
     configuration.agentClasses['pi-general']!.skills = [];
     const groups = planSubtaskCandidateGroups({
@@ -371,7 +371,7 @@ describe('skill-aware dispatch ordering', () => {
     const configuration = kernelConfiguration();
     configuration.agentClasses['pi-kb'] = {
       ...configuration.agentClasses['pi-general']!,
-      skills: ['zhixiang-knowledge'],
+      skills: [{ name: 'zhixiang-knowledge', description: '知识库检索' }],
     };
     configuration.agentClasses['pi-general']!.skills = [];
     const groups = planSubtaskCandidateGroups({

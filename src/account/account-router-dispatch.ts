@@ -6,6 +6,7 @@ import type { Subtask } from '../core/types.js';
 import type { RouterDispatchInput, RouterDispatchResult } from '../execution/control-execution-runtime.js';
 import type { RouterDispatchService } from '../execution/router-dispatch-service.js';
 import { RouterError, type RouteExclusionReason, type RouteRequest } from '../routing/router.js';
+import { resolveAgentClassSkills } from '../routing/executor-capability-profile-core.js';
 import type { WorkGraphRevisionRecord } from '../storage/work-graph-revision-repo.js';
 import { isTerminalTaskStatus, type TaskStatus } from '../task/task-state.js';
 import {
@@ -81,12 +82,18 @@ export function createAccountRouteDispatcher(deps: {
           return {
             agentClassRef: binding.agentClassRef, providerRef: binding.providerRef,
             modelRef: binding.modelRef, permissionProfileRef: binding.permissionProfileRef,
-            // 候选携带的技能与职责是语义路由模型仅有的 Executor 侧事实：它看不到
-            // 能力画像，只能看到名字、职责和模型。带上它们，它才可能在多个候选
-            // 间选对，而不是只按目标文本挑一个通用角色。
-            skills: [...(agentClass?.skills ?? [])],
+            // 候选携带的技能、职责与适用/交接场景是语义路由模型仅有的 Executor
+            // 侧事实：它看不到能力画像，只能看到名字、职责和模型。带上它们，
+            // 它才可能在多个候选间选对，而不是只按目标文本挑一个通用角色。
+            skills: resolveAgentClassSkills(agentClass?.skills ?? [], configuration.skills),
             ...(agentClass?.responsibility?.trim()
               ? { responsibility: agentClass.responsibility.trim() }
+              : {}),
+            ...(agentClass?.primaryUseCases?.length
+              ? { primaryUseCases: [...agentClass.primaryUseCases] }
+              : {}),
+            ...(agentClass?.avoidUseCases?.length
+              ? { avoidUseCases: [...agentClass.avoidUseCases] }
               : {}),
           };
         });

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { SkillDescriptor } from './types.js';
 
 /**
  * Runtime owned Router contract (ADR-0055 D1). The Router is a decision model
@@ -11,10 +12,20 @@ export interface RouterCandidate {
   readonly providerRef: string;
   readonly modelRef: string;
   readonly permissionProfileRef: string;
-  /** 该 Executor 携带的 Skill 名字。语义路由模型唯一的 Executor 侧事实。 */
-  readonly skills?: readonly string[];
+  /**
+   * 该 Executor 携带的技能及其描述。语义路由模型据此判断哪个角色真正具备
+   * 该工序需要的能力 —— 只有名字时，模型只能按目标文本猜技能管什么。
+   */
+  readonly skills?: readonly SkillDescriptor[];
   /** 该 Executor 的职责说明：模型据此判断哪个角色真正对得上子任务目标。 */
   readonly responsibility?: string;
+  /**
+   * 该 Executor 自述的适用场景。决策模型与派发兜底排序读同一份事实，
+   * 两条路径才不会选出不同角色。
+   */
+  readonly primaryUseCases?: readonly string[];
+  /** 该 Executor 自述的交接场景：命中目标时这个角色应当被让给别人。 */
+  readonly avoidUseCases?: readonly string[];
 }
 
 export type RouteExclusionReason =

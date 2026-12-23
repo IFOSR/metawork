@@ -117,8 +117,10 @@ function buildEvaluationRequest(
     agentClassRef: candidate.agentClassRef,
     providerRef: candidate.providerRef,
     modelRef: candidate.modelRef,
-    ...(candidate.skills?.length ? { skills: [...candidate.skills].sort() } : {}),
-    ...(candidate.responsibility ? { responsibility: candidate.responsibility } : {}),
+    ...(candidate.skills?.length ? { skills: [...candidate.skills].sort(bySkillName) } : {}),
+    ...(candidate.responsibility ? { responsibility: bound(candidate.responsibility, RESPONSIBILITY_LIMIT) } : {}),
+    ...(candidate.primaryUseCases?.length ? { primaryUseCases: boundList(candidate.primaryUseCases) } : {}),
+    ...(candidate.avoidUseCases?.length ? { avoidUseCases: boundList(candidate.avoidUseCases) } : {}),
   }));
   const stateCandidates = Object.fromEntries(bindings.map(binding => [binding.questionId, {
     agentClass: binding.agentClassRef,
@@ -127,16 +129,30 @@ function buildEvaluationRequest(
     modelId: input.modelCatalog.find(candidate => (
       candidate.providerRef === binding.providerRef && candidate.modelRef === binding.modelRef
     ))?.modelId ?? binding.modelRef,
-    // 候选携带的 Skill 与职责：模型此前只看到角色名与模型名，无法判断哪个
-    // Executor 真正具备该工序需要的能力。
-    ...(binding.skills?.length ? { skills: binding.skills } : {}),
+    // 候选携带的 Skill（含描述）、职责与适用/交接场景：模型此前只看到角色名与
+    // 模型名，无法判断哪个 Executor 真正具备该工序需要的能力。技能描述就是
+    // 「这个技能管哪类事实」，是模型唯一能据此路由的依据。
+    ...(binding.skills?.length
+      ? { skills: binding.skills.map(skill => ({
+        name: skill.name,
+        description: bound(skill.description, SKILL_DESCRIPTION_LIMIT),
+      })) }
+      : {}),
     ...(binding.responsibility ? { responsibility: binding.responsibility } : {}),
+    ...(binding.primaryUseCases?.length ? { primaryUseCases: binding.primaryUseCases } : {}),
+    ...(binding.avoidUseCases?.length ? { avoidUseCases: binding.avoidUseCases } : {}),
   }]));
   const criteria = Object.fromEntries(bindings.map(binding => [
     binding.questionId,
     `Compare exactly ${binding.agentClassRef}/${binding.providerRef}/${binding.modelRef} for state.subtask; use state.candidates.${binding.questionId}.modelId as the provider model identity.`
     + (binding.skills?.length
-      ? ` This Executor carries skill package(s): ${binding.skills.join(', ')} — prefer it when the subtask needs them.`
+      ? ` This Executor carries skill package(s): ${binding.skills.map(skill => skill.name).join(', ')} — prefer it when the subtask needs them.`
+      : '')
+    + (binding.primaryUseCases?.length
+      ? ` Its declared use cases: ${binding.primaryUseCases.join('; ')}.`
+      : '')
+    + (binding.avoidUseCases?.length
+      ? ` It hands off: ${binding.avoidUseCases.join('; ')} — avoid it when the subtask is one of those.`
       : ''),
   ]));
   return {
@@ -159,6 +175,21 @@ function buildEvaluationRequest(
     },
     candidates: bindings,
   };
+}
+
+/** Stable skill order so the same candidate list produces the same question. */
+function bySkillName(left: { name: string }, right: { name: string }): number {
+  return left.name.localeCompare(right.name);
+}
+
+/** Bounded role facts: the decision request must stay small and comparable. */
+const RESPONSIBILITY_LIMIT = 4_000;
+const SKILL_DESCRIPTION_LIMIT = 600;
+const USE_CASE_LIMIT = 200;
+const USE_CASE_COUNT = 8;
+
+function boundList(values: readonly string[]): string[] {
+  return values.slice(0, USE_CASE_COUNT).map(value => bound(value, USE_CASE_LIMIT));
 }
 
 function selectHighestProbability(

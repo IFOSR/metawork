@@ -1,5 +1,6 @@
 import { buildConfigurationCatalog } from '../routing/configuration-catalog.js';
 import { compileExecutorCapabilityProfile } from '../routing/executor-capability-profile.js';
+import { resolveAgentClassSkills } from '../routing/executor-capability-profile-core.js';
 import { mergeKnownModelCapabilities } from './model-capability-catalog.js';
 import type {
   ConfigurationSnapshot,
@@ -129,7 +130,10 @@ export function buildControlConfigurationView(
             ? executorCapabilityProfiles.get(id)?.routableCapabilities ?? []
             : [],
           // 技能约束与物化依据同源：绑定期的 AgentClass 绑定，不取画像描述。
-          skills: [...agentClass.skills],
+          // 描述来自修订钉住的目录，只作附加信息 —— 名字集合始终等于绑定集合。
+          skills: agentClass.kind === 'executor'
+            ? resolveAgentClassSkills(agentClass.skills, snapshot.skills)
+            : [],
           primaryUseCases: agentClass.kind === 'executor' ? [...(agentClass.primaryUseCases ?? [])] : [],
           avoidUseCases: agentClass.kind === 'executor' ? [...(agentClass.avoidUseCases ?? [])] : [],
           modelCapabilities: agentClass.kind === 'executor'
@@ -208,6 +212,7 @@ export function buildRuntimeConfigurationView(
     revisionId: snapshot.revisionId,
     contentHash: snapshot.contentHash,
     ...structuredClone(snapshot.config),
+    ...(snapshot.skills ? { skills: [...snapshot.skills] } : {}),
   });
 }
 

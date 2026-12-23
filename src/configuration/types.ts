@@ -433,12 +433,13 @@ export interface ControlAgentClassConfiguration {
   permissionProfileRef: string | null;
   routingCapabilities: RoutingCapabilityId[];
   /**
-   * 该 Executor 携带的 Skill 名字（绑定期事实）。
+   * 该 Executor 携带的 Skill（绑定期事实 + 修订钉住的描述）。
    *
-   * 用配置里的名字列表而不是画像里的描述版：准入期的技能约束必须与物化
-   * 依据同源，否则会出现「名字对但包未物化」的假阳性。
+   * 名字集合等于配置里的绑定集合：准入期的技能约束必须与物化依据同源，
+   * 否则会出现「名字对但包未物化」的假阳性。描述只是附加信息，供 Router 与
+   * 排序判断这个技能管哪类事实。
    */
-  skills?: readonly string[];
+  skills: readonly SkillDescriptor[];
   /** 该 Executor 自述的适用场景；派发排序按它与目标的匹配度排角色。 */
   primaryUseCases: string[];
   /** 该 Executor 自述的交接场景；命中目标时该角色排到最后。 */
@@ -502,6 +503,13 @@ export type RuntimeConfigurationView = Readonly<{
   permissionProfiles: Record<string, PermissionProfile>;
   runtimePolicy: RuntimePolicy;
   gateway: GatewayConfig;
+  /**
+   * 该修订钉住的 Skill 目录（名称 + 描述）。
+   *
+   * Router 的决策模型需要技能描述来判断哪个角色真正具备该工序需要的能力；
+   * 描述属于修订事实，所以随修订一起传下去。
+   */
+  skills?: readonly SkillDescriptor[];
   /** Server-only: carries the Span credential reference for the adapter. */
   routing?: RoutingConfiguration;
 }>;

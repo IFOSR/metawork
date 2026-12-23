@@ -63,6 +63,23 @@ const MODEL_CAPABILITY_TO_ROUTING: Partial<Record<ModelCapability, RoutingCapabi
   'image-generation': 'image-generation',
 };
 
+/**
+ * 该 AgentClass 携带的技能：名字来自绑定，描述来自修订钉住的目录。
+ *
+ * 名字集合永远等于绑定集合 —— 描述只是附加信息，绑定之外的技能不是这个
+ * Executor 的能力。目录里没有该技能时描述为空：画像仍如实反映「带着这个
+ * 技能」，而它此刻能否物化由执行层判断。
+ */
+export function resolveAgentClassSkills(
+  boundSkills: readonly string[],
+  catalog: readonly SkillDescriptor[] | undefined,
+): SkillDescriptor[] {
+  const catalogByName = new Map((catalog ?? []).map(skill => [skill.name, skill]));
+  return [...new Set(boundSkills)]
+    .map(name => ({ name, description: catalogByName.get(name)?.description ?? '' }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+}
+
 export function compileExecutorCapabilityProfileCore(
   input: ExecutorCapabilityProfileInput,
 ): ExecutorCapabilityProfileCore {
@@ -139,13 +156,7 @@ export function compileExecutorCapabilityProfileCore(
   // 技能名来自配置（AgentClass 绑定了哪些技能），描述来自修订钉住的目录。
   // 未绑定的技能不是这个 Executor 的能力，写进去会让 Planner 误判路由依据；
   // 旧修订没有目录时只剩名字 —— 画像仍如实反映「带着这个技能」。
-  const catalogByName = new Map((input.skills ?? []).map(skill => [skill.name, skill]));
-  const skills = [...new Set(input.agentClass.skills)]
-    .map(name => ({
-      name,
-      description: catalogByName.get(name)?.description ?? '',
-    }))
-    .sort((left, right) => left.name.localeCompare(right.name));
+  const skills = resolveAgentClassSkills(input.agentClass.skills, input.skills);
   const sourceFingerprint = fingerprint({
     schemaVersion: 1,
     agentClassRef: input.agentClassRef,

@@ -88,7 +88,9 @@ export function planSubtaskCandidateGroups(input: {
       // 技能约束：声明了必需 Skill 的工序只有携带全部所需 Skill 的 Executor 才能
       // 承接。能力画像里的「可用」不等于「这次能拿到」——Executor 实际携带的
       // Skill 才是该工序能否完成的依据。
-      && requiredSkills.every(skill => (agentClass.skills ?? []).includes(skill)))
+      && requiredSkills.every(skill => (agentClass.skills ?? []).some(
+        entry => entry.name === skill,
+      )))
     .sort(([left], [right]) => left.localeCompare(right));
   classes.forEach(([agentClassRef, agentClass], bindingIndex) => {
     const permissionProfileRef = agentClass.permissionProfileRef ?? '';
@@ -213,7 +215,9 @@ function rankSubtaskCandidateGroups(
     const agentClass = configuration.agentClasses[group.agentClassRef];
     const skills = agentClass?.skills ?? [];
     const routing = agentClass?.routingCapabilities ?? [];
-    const skillCoverage = requiredSkills.filter(skill => skills.includes(skill)).length;
+    const skillCoverage = requiredSkills.filter(skill => skills.some(
+      entry => entry.name === skill,
+    )).length;
     const capabilityCoverage = requiredCapabilities.filter(
       capability => routing.includes(capability),
     ).length;
