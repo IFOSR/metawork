@@ -41,6 +41,12 @@ export interface WorkGraphSubtask {
   dependencies: WorkGraphDependency[];
   contextRefs: ContextRef[];
   requiredCapabilities: RoutingCapabilityId[];
+  /**
+   * Skills the Executor running this Subtask must carry. Absent on graphs
+   * planned before the skill-aware routing contract; an empty list means the
+   * Subtask is not skill-constrained.
+   */
+  requiredSkills?: string[];
   /** Absent on historical graphs; unknown keeps exclusive execution. */
   workspaceEffect?: 'read_only' | 'write' | 'unknown';
   deliveryKind: 'edit' | 'report';

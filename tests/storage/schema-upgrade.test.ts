@@ -66,3 +66,47 @@ describe('schema 67 -> 68 upgrade', () => {
     } finally { db.close(); }
   });
 });
+
+/**
+ * Schema 69 adds skill-aware routing: `subtasks.required_skills_json` records
+ * the skills a Subtask requires its Executor to carry. The column is additive,
+ * so an installed database must gain it in place and keep its rows.
+ */
+describe('schema 68 -> 69 upgrade', () => {
+  function schema68(): Database.Database {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = OFF');
+    initializeDatabaseSchema(db);
+    db.exec('ALTER TABLE subtasks DROP COLUMN required_skills_json');
+    db.prepare('UPDATE schema_version SET version = 68').run();
+    db.prepare("INSERT INTO tasks (id, title, created_at, updated_at) VALUES ('task', 'Task', 'now', 'now')").run();
+    db.prepare(`INSERT INTO subtasks
+      (id, task_id, title, goal, required_capabilities_json, executor_bindings_json, acceptance_json, created_at, updated_at)
+      VALUES ('subtask', 'task', 'Subtask', 'Do work', '[]', '[]', '[]', 'now', 'now')`).run();
+    return db;
+  }
+
+  it('adds the required skills column in place and keeps existing rows', () => {
+    const db = schema68();
+    try {
+      expect(prepareDatabaseSchema(db)).toBe('upgraded');
+      expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: CURRENT_SCHEMA_VERSION });
+      const columns = db.prepare('PRAGMA table_info(subtasks)').all() as Array<{ name: string }>;
+      expect(columns.some(column => column.name === 'required_skills_json')).toBe(true);
+      expect(db.prepare('SELECT id, goal FROM subtasks').get()).toEqual({ id: 'subtask', goal: 'Do work' });
+      // Historical rows stay unconstrained: a missing value means no skill requirement.
+      const row = db.prepare('SELECT required_skills_json FROM subtasks WHERE id = ?').get('subtask') as { required_skills_json: string | null };
+      expect(row.required_skills_json).toBeNull();
+    } finally { db.close(); }
+  });
+
+  it('walks a 67 database through both upgrade steps', () => {
+    const db = schema67();
+    try {
+      expect(prepareDatabaseSchema(db)).toBe('upgraded');
+      expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: CURRENT_SCHEMA_VERSION });
+      const columns = db.prepare('PRAGMA table_info(subtasks)').all() as Array<{ name: string }>;
+      expect(columns.some(column => column.name === 'required_skills_json')).toBe(true);
+    } finally { db.close(); }
+  });
+});

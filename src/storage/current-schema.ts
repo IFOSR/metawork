@@ -1,5 +1,5 @@
 /** ADR-0055 D8: the sole fresh SQLite schema. No historical upgrades or bills. */
-export const CURRENT_SCHEMA_VERSION = 68;
+export const CURRENT_SCHEMA_VERSION = 69;
 
 export const CURRENT_SCHEMA_SQL = `
       CREATE TABLE model_usage_facts (
@@ -418,6 +418,7 @@ CREATE TABLE subtasks (
           dependencies_json TEXT NOT NULL DEFAULT '[]',
           context_refs_json TEXT NOT NULL DEFAULT '[]',
           required_capabilities_json TEXT NOT NULL,
+          required_skills_json TEXT,
           executor_bindings_json TEXT NOT NULL,
           delivery_kind TEXT NOT NULL DEFAULT 'report' CHECK(delivery_kind IN ('edit', 'report')),
           file_outputs_json TEXT,

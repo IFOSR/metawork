@@ -30,6 +30,15 @@ function currentObjectSql(marker: string): string {
   return CURRENT_SCHEMA_SQL.slice(start, end);
 }
 
+/** Exact current DDL for one trigger; its body contains ';', so it ends at END;. */
+function currentTriggerSql(marker: string): string {
+  const start = CURRENT_SCHEMA_SQL.indexOf(marker);
+  if (start < 0) throw new Error(`missing object in current schema: ${marker}`);
+  const end = CURRENT_SCHEMA_SQL.indexOf('END;', start);
+  if (end < 0) throw new Error(`unterminated trigger in current schema: ${marker}`);
+  return CURRENT_SCHEMA_SQL.slice(start, end + 'END;'.length);
+}
+
 /** Read-only preflight shared by update/rollback and ordinary startup. */
 export function assertCurrentDatabaseFile(path: string): void {
   const db = new Database(path, { readonly: true, fileMustExist: true });
@@ -111,11 +120,65 @@ function runUpgrade67To68(db: Database.Database): void {
   db.exec('DROP TABLE task_operation_results_upgrade');
   // Dropping the table also dropped its index; recreate the current definition.
   db.exec(currentObjectSql('CREATE INDEX task_operation_results_task'));
-  db.prepare('UPDATE schema_version SET version = ?').run(68);
+  db.prepare('UPDATE schema_version SET version = ? WHERE version = 67').run(68);
+}
+
+/**
+ * Schema 68 → 69: skill-aware routing.
+ *
+ * `subtasks.required_skills_json` records the skills a Subtask requires its
+ * Executor to carry. The column is additive and nullable: historical rows keep
+ * working (no skill constraint), and the Planner's declaration becomes binding
+ * at candidate resolution time.
+ *
+ * The table is rebuilt rather than altered: SQLite can only append a column,
+ * and the runtime compares the stored DDL with the current schema, so a
+ * rebuild is what keeps an upgraded database byte-identical to a fresh one.
+ */
+function runUpgrade68To69(db: Database.Database): void {
+  const columns = db.prepare("PRAGMA table_info('subtasks')").all() as Array<{ name: string }>;
+  if (!columns.length) {
+    throw new Error('schema 68 upgrade: subtasks is missing');
+  }
+  if (columns.some(column => column.name === 'required_skills_json')) {
+    db.prepare('UPDATE schema_version SET version = ? WHERE version = 68').run(69);
+    return;
+  }
+  const targetSql = currentObjectSql('CREATE TABLE subtasks (');
+  // Keep rows in a TEMP table so the rebuilt table can be created under its
+  // final name with the exact current DDL. ALTER TABLE ... RENAME would quote
+  // the name and break the fresh-schema comparison.
+  db.exec('CREATE TEMP TABLE subtasks_upgrade AS SELECT * FROM subtasks');
+  db.exec('DROP TABLE subtasks');
+  db.exec(targetSql);
+  // The rebuilt table carries one extra column, so the copy names its columns
+  // explicitly: a positional copy would shift every value after the new one.
+  db.exec(`INSERT INTO subtasks (
+      id, task_id, title, goal, status, dependencies_json, context_refs_json,
+      required_capabilities_json, executor_bindings_json, delivery_kind,
+      file_outputs_json, acceptance_json, risk_level, result, artifacts_json,
+      verification_json, error, created_at, updated_at, graph_revision,
+      generation_id, workspace_effect
+    ) SELECT
+      id, task_id, title, goal, status, dependencies_json, context_refs_json,
+      required_capabilities_json, executor_bindings_json, delivery_kind,
+      file_outputs_json, acceptance_json, risk_level, result, artifacts_json,
+      verification_json, error, created_at, updated_at, graph_revision,
+      generation_id, workspace_effect
+    FROM subtasks_upgrade`);
+  db.exec('DROP TABLE subtasks_upgrade');
+  // Dropping the table also dropped its index and its observation triggers;
+  // recreate the current definitions.
+  db.exec(currentObjectSql('CREATE INDEX idx_subtasks_task'));
+  db.exec(currentTriggerSql('CREATE TRIGGER observation_dirty_subtasks_insert'));
+  db.exec(currentTriggerSql('CREATE TRIGGER observation_dirty_subtasks_update'));
+  db.exec(currentTriggerSql('CREATE TRIGGER observation_dirty_subtasks_delete'));
+  db.prepare('UPDATE schema_version SET version = ? WHERE version = 68').run(69);
 }
 
 const SUPPORTED_UPGRADES: Readonly<Record<number, (db: Database.Database) => void>> = {
   67: runUpgrade67To68,
+  68: runUpgrade68To69,
 };
 
 /**
@@ -140,8 +203,7 @@ export function prepareDatabaseSchema(db: Database.Database): 'created' | 'curre
     assertDatabaseSchema(db);
     return 'current';
   }
-  const upgrade = SUPPORTED_UPGRADES[version];
-  if (!upgrade) {
+  if (!SUPPORTED_UPGRADES[version]) {
     throw new Error(`runtime startup refuses legacy SQLite schema ${version}; supported upgrade sources: ${
       Object.keys(SUPPORTED_UPGRADES).join(', ') || '(none)'}; back up the database (including -wal/-shm), then move the originals aside and create a fresh database for schema ${CURRENT_SCHEMA_VERSION}`);
   }
@@ -150,7 +212,23 @@ export function prepareDatabaseSchema(db: Database.Database): 'created' | 'curre
   const foreignKeys = Number(db.pragma('foreign_keys', { simple: true })) === 1;
   if (foreignKeys) db.pragma('foreign_keys = OFF');
   try {
-    db.transaction(() => { upgrade(db); }).immediate();
+    // A supported source may need several consecutive steps (67 → 68 → 69).
+    // Each step is its own transaction so a failed step leaves the database
+    // on the last completed version rather than half-migrated.
+    let current = version;
+    while (current !== CURRENT_SCHEMA_VERSION) {
+      const upgrade = SUPPORTED_UPGRADES[current];
+      if (!upgrade) {
+        throw new Error(`runtime startup refuses legacy SQLite schema ${current}; supported upgrade sources: ${
+          Object.keys(SUPPORTED_UPGRADES).join(', ') || '(none)'}; back up the database (including -wal/-shm), then move the originals aside and create a fresh database for schema ${CURRENT_SCHEMA_VERSION}`);
+      }
+      db.transaction(() => { upgrade(db); }).immediate();
+      const next = db.prepare('SELECT version FROM schema_version').get() as { version: number } | undefined;
+      if (!next || next.version <= current) {
+        throw new Error(`runtime startup refuses legacy SQLite schema ${current}: the upgrade did not advance the schema version`);
+      }
+      current = next.version;
+    }
   } finally {
     if (foreignKeys) db.pragma('foreign_keys = ON');
   }

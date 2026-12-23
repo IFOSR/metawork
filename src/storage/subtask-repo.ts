@@ -18,6 +18,7 @@ interface SubtaskRow {
   dependencies_json: string;
   context_refs_json: string;
   required_capabilities_json: string;
+  required_skills_json: string | null;
   executor_bindings_json: string;
   delivery_kind: Subtask['deliveryKind'];
   file_outputs_json: string | null;
@@ -52,6 +53,7 @@ function rowToSubtask(row: SubtaskRow): Subtask {
     dependencies: parseJson<WorkGraphDependency[]>(row.dependencies_json, []),
     contextRefs: parseJson<ContextRef[]>(row.context_refs_json, []),
     requiredCapabilities: parseList(row.required_capabilities_json),
+    ...(row.required_skills_json ? { requiredSkills: parseList(row.required_skills_json) } : {}),
     executorBindings: parseJson(row.executor_bindings_json, []),
     deliveryKind: row.delivery_kind,
     ...(row.workspace_effect == null ? {} : { workspaceEffect: row.workspace_effect }),
@@ -96,9 +98,9 @@ export class SubtaskRepo {
     this.db.prepare(`
       INSERT INTO subtasks (
         id, task_id, graph_revision, generation_id, title, goal, status, dependencies_json, context_refs_json, required_capabilities_json,
-        executor_bindings_json, delivery_kind, file_outputs_json, workspace_effect, acceptance_json,
+        required_skills_json, executor_bindings_json, delivery_kind, file_outputs_json, workspace_effect, acceptance_json,
         risk_level, result, artifacts_json, verification_json, error, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         title = excluded.title,
         goal = excluded.goal,
@@ -106,6 +108,7 @@ export class SubtaskRepo {
         dependencies_json = excluded.dependencies_json,
         context_refs_json = excluded.context_refs_json,
         required_capabilities_json = excluded.required_capabilities_json,
+        required_skills_json = excluded.required_skills_json,
         executor_bindings_json = excluded.executor_bindings_json,
         delivery_kind = excluded.delivery_kind,
         file_outputs_json = excluded.file_outputs_json,
@@ -128,6 +131,7 @@ export class SubtaskRepo {
       JSON.stringify(subtask.dependencies),
       JSON.stringify(subtask.contextRefs),
       JSON.stringify(subtask.requiredCapabilities),
+      subtask.requiredSkills === undefined ? null : JSON.stringify(subtask.requiredSkills),
       JSON.stringify(subtask.executorBindings),
       subtask.deliveryKind,
       subtask.fileOutputs === undefined ? null : JSON.stringify(subtask.fileOutputs),

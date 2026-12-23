@@ -29,6 +29,7 @@ export function createV31RepositoryDb(): Database.Database {
       dependencies_json TEXT NOT NULL,
       context_refs_json TEXT NOT NULL,
       required_capabilities_json TEXT NOT NULL,
+      required_skills_json TEXT,
       executor_bindings_json TEXT NOT NULL,
       delivery_kind TEXT NOT NULL,
       file_outputs_json TEXT,
