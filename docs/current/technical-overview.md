@@ -715,6 +715,22 @@ and downstream handoffs require `plan_work_graph` and the Kernel-authorized
 Executor path. This is Planner-owned semantic routing, not a Session/Kernel
 keyword router.
 
+Skill-aware routing makes the same decision a hard contract where a skill
+package exists. A Subtask may declare `requiredSkills`, the skill packages its
+Executor must carry; candidate resolution then keeps only the Executor
+AgentClasses that carry every declared skill, and a skill name no enabled
+Executor carries fails the proposal instead of dispatching. A Subtask without
+declared skills is unconstrained and is ordered by the Executor whose declared
+use cases match the goal: skill coverage first, then the routing capabilities
+the goal and the role's use cases imply, then the role's own hand-off cases.
+The Router sees each candidate's skills and responsibility, so its decision
+model can prefer the skill-capable Executor over a generic one; when the
+decision model is unavailable, the same ordering decides the fallback binding.
+Every Planner turn also carries a routing brief rendered from the pinned
+configuration revision — each enabled Executor with its skills, routing
+capabilities and responsibility — so the Planner can name a skill and a role
+without fetching the roster first.
+
 Planner provider/model activation is revision-pinned at the process boundary.
 The supervisor selects `generated/agent-runtime/<configurationRevision>/planner`
 before legacy home variables, injects the selected Provider credential from

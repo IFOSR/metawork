@@ -228,6 +228,16 @@ Context Bridge 不返回私有发布路径、绝对 Workspace 路径或凭据。
 `plan_work_graph`，进入 Durable Task Coordinator 调度的 Executor 路径。这是 Planner 所有的
 语义路由，不新增 Session/Kernel 关键词路由。
 
+存在技能包时，同一个判断升级为硬约束。子任务可以声明 `requiredSkills`，
+即承接它的 Executor 必须携带的技能包；候选解析只保留携带全部已声明技能包的
+Executor AgentClass，声明了无人携带的技能名则让提案失败而不是照常派发。
+未声明技能的子任务不受技能约束，按角色自述适用场景与目标的匹配度排序：
+先看技能覆盖，再看目标与角色适用场景共同指向的路由能力，最后看角色自述的
+交接项。Router 的决策模型能看到每个候选携带的技能与职责，因此能优先选中有技能的
+Executor；决策模型不可用时，同一排序决定兜底绑定。每轮 Planner 回合还会带一份按
+配置修订渲染的路由简报（每个启用的 Executor 及其技能、路由能力与职责），Planner
+无需先取回花名册就能直接点名技能与角色。
+
 Planner 的收敛预算仍是 8 个处理轮次和 12 次非提案工具调用。超过任一预算
 且尚未提交 proposal 时，Runtime 产生独立的 `convergence_exhausted` 终态，
 不把它解释为 `transport_uncertain`，不生成 fallback proposal、Task、Kernel

@@ -1904,6 +1904,14 @@ _Avoid_: executor profile, capability class, instance, worker
 A controlled, supported delivery contract that helps Planner prefer an Executor AgentClass. It is not an exhaustive inventory of that Executor's native tools, permissions, or theoretical abilities.
 _Avoid_: tool list, hard permission, free-form capability tag
 
+**Skill-Aware Routing**:
+A Subtask may declare `requiredSkills`: the skill packages its Executor must carry. The declaration is binding, not advisory — candidate resolution keeps only the Executor AgentClasses that carry every declared skill, and a skill name no enabled Executor carries fails the proposal instead of dispatching. A Subtask without declared skills stays unconstrained and is ordered by the Executor whose declared use cases match the goal: skill coverage first, then the routing capabilities the goal and the role's use cases imply, then the role's own hand-off cases.
+_Avoid_: skill suggestion, preference, executor tool list
+
+**Manager Routing Brief**:
+The Executor roster the Runtime renders into every Planner turn from the pinned configuration revision: each enabled Executor with its skills, routing capabilities and responsibility, plus the rule that a request inside an Executor's domain becomes a Work Graph rather than a Planner answer. The Planner can name a skill and a role without fetching the roster first; the full capability manual stays behind the Planner context query.
+_Avoid_: executor catalog snapshot, second semantic router, tool list
+
 **Executor Capability Manual**:
 The revision-scoped, Skill-style Markdown routing guidance for one Executor
 AgentClass. It is generated from that Executor's current effective Models and
@@ -1999,6 +2007,11 @@ one PNG, JPEG, WebP, or GIF artifact whose bounded signature read matches its
 extension; `report`, missing, unreadable, or forged image outputs cannot certify.
 Raw output, business result and safe projection are separate immutable Result
 Objects; clients receive the safe projection through bounded Gateway chunks.
+A response that carries a valid body but only a defective trailer is repaired
+by the Runtime: the platform owns the body, the produced files and the
+workspace delta, so it appends the missing marker and a factual evidence
+report instead of returning the whole Task to a human. Body-empty, failed or
+otherwise non-conforming responses are never repaired.
 _Avoid_: model-supplied identity/key fields, legacy envelope fallback, best-effort trailer, visible machine block
 
 **Execution Evidence**:
