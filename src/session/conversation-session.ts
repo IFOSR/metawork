@@ -1217,6 +1217,27 @@ export class ConversationSession {
     // can be replayed; only a durable outcome records the hand-off.
     port.proposals.markForwarded(event.id, new Date().toISOString());
     if (applied.status === 'rejected') {
+      // An unknown task reference is a model mistake, not a Kernel decision:
+      // the Planner filled a field with an id that does not exist (a
+      // Conversation id, for instance). Repair it inside the same bounded
+      // turn, the way invalid context references are repaired, instead of
+      // ending the user's turn with a failed Task.
+      const unknownTask = /^task not found: (.+)$/u.exec(admission.reason ?? '');
+      if (unknownTask) {
+        return {
+          status: 'rejected',
+          turnId: plan.id,
+          submissionId: eventId,
+          planId: plan.id,
+          rejectionType: 'validation',
+          kernel: null,
+          issues: [
+            `Unknown task reference: ${unknownTask[1]}. A plan for new work must set `
+            + 'task.taskId to null; name an existing task id only when the request '
+            + 'targets a Task that already exists in this Conversation.',
+          ],
+        };
+      }
       return {
         status: 'rejected',
         turnId: plan.id,
