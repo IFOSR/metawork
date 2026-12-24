@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-24T00:00:00.000Z",
+  "sourceRevision": "revision-522263a2-45ef-4ddf-ac98-baa1f016ad86",
+  "notes": "容器首启默认配置模板；导出自该实例当时的 active 修订。"
+}

@@ -46,6 +46,12 @@ import {
   containerBootstrapRequested,
   ensureBootstrapProviderCredentials,
 } from '../configuration/container-bootstrap.js';
+import {
+  defaultConfigurationTemplateRoot,
+  defaultTemplateRequested,
+  loadDefaultConfigurationTemplate,
+  seedDefaultConfigurationTemplate,
+} from '../configuration/default-template.js';
 import { createConfigurationRevisionId } from '../configuration/revision-id.js';
 import { AgentRuntimeRenderer } from '../configuration/agent-runtime-renderer.js';
 import {
@@ -756,6 +762,13 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
   // 这些事实只存在于浏览器内存里。这里让需要调用模型的辅助功能在等待激活
   // 期间也能工作——端点来自本机落盘数据，密钥仍走凭据库。
   const pendingProviderStore = new FilePendingProviderStore(accountPaths.config);
+  // 技能包解析器：bootstrap 路径也要用它 —— 播种的修订必须同样把技能目录
+  // 钉进修订（skills.json），否则首启实例的能力画像里没有技能描述。
+  const builtinSkillRoots = resolveBuiltinSkillRoots(applicationRoot);
+  const skillPackages = createAccountSkillResolver({
+    configRoot: accountPaths.config,
+    builtinRoots: builtinSkillRoots,
+  });
   const recovery = await configurationRepository.recover();
   if (recovery.status === 'empty') {
     // 容器直跑镜像（ADR-0055）：全新 PVC 上没有 active 配置，播种最小配置后正常
@@ -764,6 +777,8 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
       const bootstrapService = new ConfigurationService({
         repository: configurationRepository,
         renderer: new AgentRuntimeRenderer(resolve(accountPaths.generated, 'agent-runtime')),
+        // 技能目录随修订钉住：首启播种的修订也要带上它。
+        skillPackages,
         // 直通 probe：占位 Provider 无有效凭据，真探测必然失败；见
         // bootstrapContainerConfiguration 的注释。
         probe: async () => ({ ok: true, issues: [] }),
@@ -771,8 +786,33 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
           'bootstrap', new Date().toISOString(),
         ),
       });
-      const bootstrap = await bootstrapContainerConfiguration(bootstrapService);
-      console.log(`[bootstrap] 容器首启配置已播种：${bootstrap.revisionId}`);
+      // 默认配置模板优先：全新实例直接获得一个可用的配置（角色语义、技能
+      // 绑定、模型组合），免去「先起服务、再到设置页逐项配置」。模板不可用
+      // 时回退最小骨架 —— 模板坏了不该让实例起不来。
+      let seeded = false;
+      if (defaultTemplateRequested(process.env)) {
+        try {
+          const template = await loadDefaultConfigurationTemplate(
+            defaultConfigurationTemplateRoot(applicationRoot),
+          );
+          if (template) {
+            const result = await seedDefaultConfigurationTemplate(bootstrapService, template);
+            console.log(
+              `[bootstrap] 已写入默认配置模板 v${result.version}：${result.revisionId}`
+              + (template.meta.sourceRevision ? `（导出自 ${template.meta.sourceRevision}）` : ''),
+            );
+            seeded = true;
+          } else {
+            console.log('[bootstrap] 未找到默认配置模板，回退最小配置骨架');
+          }
+        } catch (error) {
+          console.warn(`[bootstrap] 默认配置模板不可用，回退最小配置骨架：${(error as Error).message}`);
+        }
+      }
+      if (!seeded) {
+        const bootstrap = await bootstrapContainerConfiguration(bootstrapService);
+        console.log(`[bootstrap] 容器首启配置已播种：${bootstrap.revisionId}`);
+      }
     } else {
       throw new Error('active configuration is missing; run `anyfusion-install install`');
     }
@@ -986,11 +1026,6 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
     }
   ));
   const skillSecretStore = new FileSecretStore(accountPaths.secrets);
-  const builtinSkillRoots = resolveBuiltinSkillRoots(applicationRoot);
-  const skillPackages = createAccountSkillResolver({
-    configRoot: accountPaths.config,
-    builtinRoots: builtinSkillRoots,
-  });
   const configurationService = new ConfigurationService({
     repository: configurationRepository,
     secretStore,

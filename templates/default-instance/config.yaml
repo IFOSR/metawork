@@ -1,0 +1,436 @@
+# MetaWork 默认配置模板 v1
+#
+# 来源：实例当前生效的 active 修订（revision-522263a2-45ef-4ddf-ac98-baa1f016ad86），导出于 2026-12-24。
+# 用途：容器首启（全新数据卷、无任何 active 修订）时作为初始配置写入，
+#       免去「先起服务、再到设置页逐项配置」的过程。实例一旦有配置，
+#       本模板不再介入（既有实例零影响）。
+#
+# 前提（不满足也能启动，只是首次规划会失败并提示原因）：
+#   * 内网端点可达：llm-qwen.dev.metafusion.cc、llm-jev.dev.metafusion.cc
+#   * 智谱 key 已提供：槽位 file-secret:anyfusion/providers/custom-model-1
+#     （机器级 credentials.json 会在启动时导入账户级同名槽位）
+#   * 内网两个端点的 key 同理（custom-model-2 / custom-model-3）
+#   * 技能包 zhixiang-knowledge 已随发布产物存在（integrations/ → dist/skills/）
+#
+# 本文件不含任何密钥，只含 apiKeyRef 引用。
+# 修改角色语义（职责/适用场景/交接场景）后请重新导出并提升 template.json 的 version。
+agentClasses:
+  executor-acf506b7-a309-4159-b563-cecd82dfe177:
+    avoidUseCases:
+      - 公共网络调研与来源核验
+      - 通用文案撰写与代码实现
+    displayName: 知享助理
+    enabled: true
+    executorManual:
+      assertions: []
+      sourceText: |-
+        从企业知识库（知享）检索公司内部已入库的文档，返回命中的原文段落并标注来源文档。
+        这是获取公司内部资料的唯一途径：当任务需要公司内部制度、产品资料或业务规范时，
+        必须先由本角色检索，不要改用工作区文件或公开网络推测。
+    generatedRuntimeRef: executor-acf506b7-a309-4159-b563-cecd82dfe177
+    harnessRef: pi-cli
+    kind: executor
+    mcpServers: []
+    modelPolicy:
+      mode: fixed
+      modelRef: custom-model-2-2
+    permissionProfileRef: standard-agent
+    plannerAffordances:
+      - workspace-read-write
+      - workspace-command-validation
+      - public-web-search
+      - public-web-fetch
+      - source-citation
+    plugins: []
+    primaryUseCases:
+      - 企业知识库原文引用与摘录
+      - 公司内部制度与规章条款查询
+      - 内部产品资料与业务规范问答
+      - 考勤请假与假期制度查询
+      - 报销福利与内部行政流程查询
+    responsibility: |-
+      从企业知识库（知享）检索公司内部已入库的文档，返回命中的原文段落并标注来源文档。
+      这是获取公司内部资料的唯一途径：当任务需要公司内部制度、产品资料或业务规范时，
+      必须先由本角色检索，不要改用工作区文件或公开网络推测。
+      适用话题包括但不限于：考勤与打卡、请假与销假（事假/病假/年假/婚假/产假/陪产假/丧假/调休）、假期薪资与病假工资、报销与福利、审批流程与权限、内部行政与人事制度、产品资料与业务规范。用户询问这类公司内部信息时，无论是否明说"内部资料"，都应先由本角色检索知识库。
+    routingCapabilities: []
+    skills:
+      - zhixiang-knowledge
+  pi-engineering:
+    avoidUseCases:
+      - 需要来源支撑的公开网络调研与事实核验
+      - 公司内部制度与规章条款查询
+    displayName: 助理
+    enabled: true
+    generatedRuntimeRef: pi-engineering
+    harnessRef: pi-cli
+    kind: executor
+    mcpServers: []
+    modelPolicy:
+      mode: fixed
+      modelRef: custom-model-2-2
+    permissionProfileRef: standard-agent-read-8
+    plannerAffordances:
+      - workspace-read-write
+      - workspace-command-validation
+      - public-web-search
+      - public-web-fetch
+      - source-citation
+    plugins: []
+    primaryUseCases:
+      - 会议通知与文案撰写
+      - 日常问答与信息整理
+      - 文本创作、总结与改写
+      - 工作区文件处理与日常事务
+    responsibility: 处理日常问答、信息整理、文本撰写与通用协助任务，按总管的安排交付清晰、可用的结果；说明资料不足和需要专业分析的部分。
+    routingCapabilities: []
+    skills: []
+  pi-research:
+    avoidUseCases:
+      - 公司内部制度与规章条款查询
+      - 通用文案撰写与日常事务处理
+    displayName: 分析师
+    enabled: true
+    generatedRuntimeRef: pi-research
+    harnessRef: pi-cli
+    kind: executor
+    mcpServers: []
+    modelPolicy:
+      mode: fixed
+      modelRef: custom-model-2-2
+    permissionProfileRef: standard-agent
+    plannerAffordances:
+      - workspace-read-write
+      - workspace-command-validation
+      - public-web-search
+      - public-web-fetch
+      - source-citation
+    plugins: []
+    primaryUseCases:
+      - 公开网络调研与来源核验
+      - 行情与市场数据研究
+      - 产品比较与竞品分析
+      - 调研报告与结论撰写
+    responsibility: 负责资料调研、产品比较、市场跟踪与数据分析，核验信息来源，区分事实、推断和不确定性，形成有依据的分析结论。
+    routingCapabilities: []
+    skills: []
+  planner:
+    avoidUseCases: []
+    displayName: 总管
+    enabled: true
+    generatedRuntimeRef: planner
+    harnessRef: anyfusion-planner
+    kind: planner
+    mcpServers:
+      - metaclaw-planner
+    modelPolicy:
+      mode: fixed
+      modelRef: custom-model-1-1
+    plannerAffordances: []
+    plugins: []
+    primaryUseCases: []
+    responsibility: 理解用户意图，拆解任务并协调执行，汇总结果。所有任务均由总管规划。
+    routingCapabilities: []
+    skills:
+      - metaclaw-planner
+gateway: {}
+harnesses:
+  anyfusion-planner:
+    args: []
+    commandRef: release:pi
+    driverId: anyfusion-planner-host-v2
+    enabled: true
+    kind: planner
+    supportsAbort: true
+    supportsContinuation: true
+    supportsProbe: true
+    transport: local-process
+  pi-cli:
+    args: []
+    command: pi
+    driverId: pi-cli
+    enabled: true
+    kind: executor
+    supportsAbort: true
+    supportsContinuation: true
+    supportsProbe: true
+    transport: local-cli
+  pi-engineering-cli:
+    args: []
+    command: pi
+    driverId: pi-cli
+    enabled: true
+    kind: executor
+    supportsAbort: true
+    supportsContinuation: true
+    supportsProbe: true
+    transport: local-cli
+memory:
+  enabled: true
+  modelRef: custom-model-2-2
+  providerRef: custom-model-2
+models:
+  custom-model-1-1:
+    capabilities:
+      - coding
+      - long-context
+      - planning
+      - structured-output
+      - tools
+      - vision
+    contextLimit: 1048576
+    description: GLM-5.3-Flash is a native multimodal model from Z.ai. It is suited for efficient coding and long-horizon agent tasks. Its hybrid sparse and linear attention architecture maintains accurate long-context behavior while...
+    enabled: true
+    modelId: glm-5.3-flash
+    providerRef: custom-model-1
+    publicFacts:
+      benchmarks:
+        artificial_analysis.coding_agent_index: 37
+        artificial_analysis.cyber_index: 50
+        artificial_analysis.economics_index: 35
+        artificial_analysis.engineering_index: 34
+        artificial_analysis.finance_and_accounting_index: 39
+        artificial_analysis.healthcare_and_medical_index: 37
+        artificial_analysis.intelligence_index: 28
+        artificial_analysis.legal_index: 35
+        artificial_analysis.openness_index: 44
+        artificial_analysis.strategy_and_ops_index: 45
+      highlights:
+        - GLM-5.3-Flash is a native multimodal model from Z.ai.
+        - It is suited for efficient coding and long-horizon agent tasks.
+        - Its hybrid sparse and linear attention architecture maintains accurate long-context behavior while
+        - 支持超长上下文，适合处理大型资料与长流程任务
+        - 支持图片输入
+        - 支持工具调用
+        - 支持结构化输出
+        - 支持推理模式，可调节推理强度
+      inputModalities:
+        - text
+        - image
+        - video
+      maxCompletionTokens: 131072
+      outputModalities:
+        - text
+      reasoning:
+        defaultEffort: max
+        defaultEnabled: true
+        mandatory: true
+        supportedEfforts:
+          - max
+          - high
+          - low
+      supportedParameters:
+        - frequency_penalty
+        - include_reasoning
+        - logit_bias
+        - logprobs
+        - max_tokens
+        - min_p
+        - parallel_tool_calls
+        - presence_penalty
+        - reasoning
+        - reasoning_effort
+        - repetition_penalty
+        - response_format
+        - seed
+        - stop
+        - structured_outputs
+        - temperature
+        - tool_choice
+        - tools
+        - top_k
+        - top_logprobs
+        - top_p
+    reasoning: high
+    routingNotes:
+      avoidTaskTypes:
+        - 图片或视频生成任务，模型输出仅支持文本。
+        - 需要完全关闭推理以获得最快直接回复的轻量任务，该模型推理不可关闭。
+        - 需要指定中等推理强度档位的场景，可用档位仅 max、high、low 三档。
+      limitations:
+        - 仅支持文本输出，无法生成图片或视频，多模态能力局限于输入理解。
+        - 推理模式强制开启且不可关闭，任何请求都会经过推理过程，轻量直接问答也可能产生额外开销。
+        - 推理强度仅提供 max、high、low 三档，没有中间档位可选。
+      preferredTaskTypes:
+        - 需要阅读和梳理超长文档或多份大型资料的长上下文任务。
+        - 混合图片、视频与文本材料的多模态理解与信息抽取任务。
+        - 需要规划、工具调用与多步骤执行的长程智能体工作流。
+        - 官方声明适合的编码任务，尤其是长流程编码智能体场景。
+        - 要求以 JSON 等结构化格式输出的代码生成、数据转换与格式化任务。
+        - 默认推理强度为 max，适合需要多阶段深度推理的复杂分析任务。
+      strengths:
+        - 原生多模态设计，可直接理解文本、图片和视频输入，官方称适合高效编码与长程智能体任务。
+        - 上下文窗口达 1048576 token，官方称混合稀疏与线性注意力架构可在长上下文中保持准确表现。
+        - 推理强制开启且默认强度为 max，可在 max、high、low 之间调节，适合需要深度推理的任务。
+        - 支持工具调用与并行工具调用，可承担多步骤工具编排的智能体流程。
+        - 支持结构化输出与 response_format，便于输出固定格式结果供下游系统使用。
+        - 最大补全长度 131072 token，可生成较长的完整回复。
+      summary: GLM-5.3-Flash 是 Z.ai 推出的原生多模态模型，支持文本、图片、视频三种输入，输出仅限文本。其采用稀疏注意力与线性注意力混合架构，官方称可在超长上下文下保持准确表现，上下文上限约 104 万 token。官方声明该模型适合高效编码与长程智能体任务。推理模式强制开启且不可关闭，强度可在 max、high、low 之间调节，默认 max。支持工具调用、并行工具调用、结构化输出等参数，最大补全长度为 131072 token。资料中的领域指数分数未提供对比基线，其相对性能水平无法据此判断。
+  custom-model-2-2:
+    capabilities:
+      - long-context
+      - planning
+      - structured-output
+      - tools
+      - vision
+    contextLimit: 262144
+    description: Qwen3.6-35B-A3B is an open-weight multimodal model from Alibaba Cloud with 35 billion total parameters and 3 billion active parameters per token. It uses a hybrid sparse mixture-of-experts architecture combining Gated...
+    enabled: true
+    modelId: /home/way/ai-models/models/Qwen3.6-35B-A3B-Q4_K_M-GGUF/Qwen3.6-35B-A3B-Q4_K_M.gguf
+    providerRef: custom-model-2
+    publicFacts:
+      benchmarks:
+        artificial_analysis.openness_index: 39
+      highlights:
+        - Qwen3.6-35B-A3B is an open-weight multimodal model from Alibaba Cloud with 35 billion total parameters and 3 billion active parameters per token.
+        - It uses a hybrid sparse mixture-of-experts architecture combining Gated
+        - 支持超长上下文，适合处理大型资料与长流程任务
+        - 支持图片输入
+        - 支持工具调用
+        - 支持结构化输出
+        - 支持推理模式，可调节推理强度
+        - 最大输出约 65.536K tokens
+      inputModalities:
+        - text
+        - image
+        - video
+      maxCompletionTokens: 65536
+      outputModalities:
+        - text
+      reasoning:
+        defaultEnabled: true
+        mandatory: false
+      supportedParameters:
+        - frequency_penalty
+        - include_reasoning
+        - logit_bias
+        - logprobs
+        - max_completion_tokens
+        - max_tokens
+        - min_p
+        - presence_penalty
+        - reasoning
+        - repetition_penalty
+        - response_format
+        - seed
+        - stop
+        - structured_outputs
+        - temperature
+        - tool_choice
+        - tools
+        - top_k
+        - top_logprobs
+        - top_p
+    reasoning: high
+    routingNotes:
+      avoidTaskTypes: []
+      limitations:
+        - 公开资料未提供推理模式不同强度下的具体性能指标、耗时或资源消耗数据。
+        - 多模态能力仅说明支持图片与视频输入，未提及对音频、专业图表或复杂排版的具体处理上限。
+        - 开源权重的训练数据截止日期、微调版本差异及实际部署的硬件要求未作说明。
+        - 参数控制项数量多，但未说明极端参数设置下的输出稳定性或异常处理机制。
+        - 未提供与其他同规模模型在特定基准上的公开对比数据，性能优势缺乏量化支撑。
+        - 结构化输出虽受支持，但未说明对复杂嵌套Schema或严格校验失败的降级策略。
+      preferredTaskTypes:
+        - 需要处理26万词元以内长文档或长流程的文本分析与内容生成任务。
+        - 结合图片与视频输入进行跨模态信息提取、总结或视觉问答。
+        - 要求输出固定格式（如JSON、对象结构）的数据抽取与程序化对接任务。
+        - 需要频繁调用外部工具或API的自动化代理与工作流编排场景。
+        - 对生成参数（温度、采样分布、惩罚系数）有精细化控制需求的定制应用。
+        - 兼顾多模态输入与长输出需求的工程化部署与大规模推理任务。
+        - 需要动态调节推理强度以平衡响应速度与逻辑深度的复杂决策任务。
+      strengths:
+        - 采用混合稀疏门控专家架构，每次推理仅激活30亿参数，在多模态理解与计算效率间取得平衡。
+        - 支持文本、图片与视频混合输入，具备处理跨模态信息与复杂视觉内容的潜力。
+        - 上下文窗口长达26万词元，适合处理大型资料库、长文档或长流程任务。
+        - 最大输出约6.5万词元，能够直接生成长篇幅内容而无需频繁截断。
+        - 推理模式默认开启且强度可调节，用户可根据任务需求控制思维链展开深度。
+        - 原生支持工具调用与结构化输出，便于对接外部服务、程序化接口或数据库。
+        - 提供丰富的采样控制参数（温度、min_p、频率/存在惩罚、top_k等），支持精细的生成调优。
+        - 公开资料明确支持长上下文与多模态输入，适合需要上下文连贯性与视觉理解的场景。
+      summary: Qwen3.6-35B-A3B 是阿里云开源的多模态大模型，总参数量350亿，每次推理激活30亿参数，采用混合稀疏门控专家架构。支持文本、图片与视频输入，上下文窗口达26万词元，最大输出约6.5万词元。默认开启推理模式且强度可调，原生支持工具调用与结构化输出，适用于需要长上下文、跨模态处理与参数精细控制的工程化场景。
+  custom-model-3-3:
+    capabilities:
+      - long-context
+      - structured-output
+      - tools
+      - vision
+    contextLimit: 262144
+    description: Jev is a structured decision model from TypeSafe, and the first of its System One models. System One models make fast, structured decisions for software, returning a typed choice rather...
+    enabled: true
+    modelId: /home/way/jev27bv/JEV-27B-VL-Q8_0.gguf
+    providerRef: custom-model-3
+    publicFacts:
+      highlights:
+        - Jev is a structured decision model from TypeSafe, and the first of its System One models.
+        - System One models make fast, structured decisions for software, returning a typed choice rather
+        - 支持超长上下文，适合处理大型资料与长流程任务
+        - 支持图片输入
+        - 最大输出约 235.929K tokens
+      inputModalities:
+        - text
+        - image
+      maxCompletionTokens: 235929
+      outputModalities:
+        - decisions
+      supportedParameters: []
+    reasoning: high
+    routingNotes:
+      avoidTaskTypes: []
+      limitations: []
+      preferredTaskTypes: []
+      strengths: []
+      summary: 提供的公开资料只包含一个模型标识符，未列出任何能力、任务类型、上下文、价格或工作方式信息。因此无法基于现有资料判断其具体强弱、适合或不适配的任务。
+permissionProfiles:
+  public-web-research:
+    parameters: {}
+    profileId: public-web-research
+    version: 1
+  standard-agent:
+    parameters: {}
+    profileId: standard-agent
+    version: 1
+  standard-agent-read-8:
+    parameters:
+      maxAdditionalReadPartitions: 8
+    profileId: standard-agent
+    version: 1
+  workspace-engineering:
+    parameters:
+      maxAdditionalReadPartitions: 8
+    profileId: workspace-engineering
+    version: 1
+providers:
+  custom-model-1:
+    apiKeyRef: file-secret:anyfusion/providers/custom-model-1
+    baseUrl: https://open.bigmodel.cn/api/coding/paas/v4
+    displayName: 智谱
+    enabled: true
+    protocol: openai-compatible
+    region: international
+  custom-model-2:
+    apiKeyRef: file-secret:anyfusion/providers/custom-model-2
+    baseUrl: http://llm-qwen.dev.metafusion.cc/v1
+    displayName: 本地-qwen
+    enabled: true
+    protocol: openai-compatible
+    region: international
+  custom-model-3:
+    apiKeyRef: file-secret:anyfusion/providers/custom-model-3
+    baseUrl: http://llm-jev.dev.metafusion.cc/v1
+    displayName: 本地-jed
+    enabled: true
+    protocol: openai-compatible
+    region: international
+routing:
+  span:
+    enabled: true
+    model: /home/way/jev27bv/JEV-27B-VL-Q8_0.gguf
+    modelRef: custom-model-3-3
+    providerRef: custom-model-3
+    timeoutMs: 8000
+runtimePolicy:
+  maxConcurrentConversationsPerWorkspace: 2
+  sameConversationQueueLimit: 8
+  schedulingAgingMs: 300000
+schemaVersion: 2
