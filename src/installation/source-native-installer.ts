@@ -1,4 +1,5 @@
 import { DEFAULT_AGENT_ROLES } from '../configuration/default-agent-roles.js';
+import type { SkillPackageResolver } from '../configuration/skill-package.js';
 import { prepareStandardAgentConfiguration } from '../configuration/standard-agent-configuration.js';
 import { prepareVerifiedModelCapabilities } from '../configuration/model-capability-catalog.js';
 import { randomUUID } from 'node:crypto';
@@ -51,6 +52,14 @@ export interface SourceNativeInstallInput {
    */
   memoryRoot?: string;
   executorPreset?: 'desktop-pi';
+  /**
+   * 默认配置模板（镜像内随发布产物分发）。
+   *
+   * 有模板时以它作配置骨架：角色职责语义、技能绑定、模型组合都按模板来。
+   * install 收集的 provider 仍写入（作为额外可用的 provider），但不覆盖模板
+   * 里角色已绑定的模型 —— 模板的绑定是刻意固化的。
+   */
+  template?: AnyFusionConfigurationV2;
   provider?: {
     baseUrl: string;
     apiKey: string;
@@ -72,6 +81,8 @@ export class SourceNativeInstaller {
     paths: AnyFusionPaths;
     secretStore: SecretStore;
     detectCommand(command: string): Promise<boolean>;
+    /** 技能包解析器：首启修订要钉住技能目录。 */
+    skillPackages?: SkillPackageResolver;
     /** Desktop terminal integration is explicit; never replace a user's CLI on first launch. */
     installLaunchers?: boolean;
   }) {}
@@ -97,6 +108,8 @@ export class SourceNativeInstaller {
     const service = new ConfigurationService({
       repository,
       createRevisionId: () => configurationRevision,
+      // 技能目录随修订钉住：首启修订也要带上，否则能力画像里没有技能描述。
+      ...(this.dependencies.skillPackages ? { skillPackages: this.dependencies.skillPackages } : {}),
       probe: createProductionConfigurationProbe({
         releaseRoot: release.releaseRoot,
         secretStore: this.dependencies.secretStore,
@@ -268,6 +281,14 @@ export function buildSourceInstallConfiguration(
   input: SourceNativeInstallInput,
 ): AnyFusionConfigurationV2 {
   const modelRef = 'default-model';
+  // 默认配置模板优先：它带着角色职责语义、技能绑定与模型组合。install 收集的
+  // provider 仍写入（用户可在设置页改绑），但不覆盖模板里角色已绑定的模型 ——
+  // 模板的绑定是刻意固化的。
+  if (input.template) {
+    return prepareVerifiedModelCapabilities(prepareStandardAgentConfiguration(
+      mergeProviderIntoTemplate(input.template, input.provider, modelRef),
+    ));
+  }
   const configuration: AnyFusionConfigurationV2 = {
     schemaVersion: 2,
     providers: input.provider ? {
@@ -395,6 +416,57 @@ export function buildSourceInstallConfiguration(
     for (const agent of Object.values(configuration.agentClasses)) agent.enabled = false;
   }
   return prepareVerifiedModelCapabilities(prepareStandardAgentConfiguration(configuration));
+}
+
+/**
+ * 模板骨架 + install 收集的 provider。
+ *
+ * 部署方提供的 provider **取代**模板自带的 provider 集合：模板里的 provider
+ * 指向开发机专属端点（智谱公网 + 内网 Qwen/JEV），在部署环境未必可达，而它们
+ * 的凭据只是占位值。若继续用它们，实例会一直 401。
+ *
+ * 取代的只是「用哪个模型」；模板真正的资产 —— 角色职责语义、技能绑定、
+ * 适用/交接场景、偏好链、harness 与权限档 —— 原样保留。
+ *
+ * 没有收集到 provider 时模板原样使用：模型绑定按模板固化，凭据由占位自愈补齐。
+ */
+function mergeProviderIntoTemplate(
+  template: AnyFusionConfigurationV2,
+  provider: SourceNativeInstallInput['provider'],
+  modelRef: string,
+): AnyFusionConfigurationV2 {
+  if (!provider) return template;
+  const agentClasses = Object.fromEntries(
+    Object.entries(template.agentClasses).map(([ref, agent]) => [
+      ref,
+      { ...agent, modelPolicy: { mode: 'fixed' as const, modelRef } },
+    ]),
+  );
+  return {
+    ...template,
+    agentClasses,
+    providers: {
+      provider: {
+        ...(provider.displayName ? { displayName: provider.displayName } : {}),
+        ...(provider.systemManaged ? { systemManaged: true } : {}),
+        protocol: 'openai-compatible',
+        baseUrl: provider.baseUrl,
+        apiKeyRef: provider.secretReference,
+        region: provider.region,
+        enabled: true,
+      },
+    },
+    models: {
+      [modelRef]: {
+        providerRef: 'provider',
+        modelId: provider.modelId,
+        ...(provider.systemManaged ? { systemManaged: true } : {}),
+        capabilities: ['coding', 'long-context', 'planning', 'structured-output', 'tools'],
+        reasoning: 'high',
+        enabled: true,
+      },
+    },
+  } as AnyFusionConfigurationV2;
 }
 
 export async function stageSourceRelease(

@@ -113,3 +113,48 @@ describe('default configuration template', () => {
       .toBe(join('/opt/metawork/app', 'dist', 'templates', 'default-instance'));
   });
 });
+
+describe('default configuration template in the install path', () => {
+  it('uses the template as the install skeleton and keeps the collected provider', async () => {
+    const { buildSourceInstallConfiguration } = await import('../../src/installation/source-native-installer.js');
+    const template = (await loadDefaultConfigurationTemplate(TEMPLATE_ROOT))!.config;
+    const configuration = buildSourceInstallConfiguration({
+      releaseId: 'release-1',
+      sourceRoot: '/app',
+      template,
+      provider: {
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'key',
+        modelId: 'example-model',
+        region: 'international',
+        secretReference: 'file-secret:anyfusion/providers/provider',
+      },
+    });
+    // 模板的资产（角色语义、技能绑定）保持不变。
+    const knowledge = Object.values(configuration.agentClasses)
+      .find(agent => agent.kind === 'executor' && agent.skills.includes('zhixiang-knowledge'));
+    expect(knowledge).toBeDefined();
+    expect(knowledge!.primaryUseCases.length).toBeGreaterThan(0);
+    expect(knowledge!.responsibility ?? '').toContain('知识库');
+    // 模型换成部署方提供的那个：模板自带的 provider 指向开发机专属端点，
+    // 凭据只是占位值，继续用会让实例一直 401。
+    expect(configuration.providers.provider?.baseUrl).toBe('https://api.example.com/v1');
+    expect(configuration.models['default-model']?.providerRef).toBe('provider');
+    for (const agent of Object.values(configuration.agentClasses)) {
+      expect(agent.modelPolicy).toEqual({ mode: 'fixed', modelRef: 'default-model' });
+    }
+    // 模板自带的 provider 不再出现在配置里（它们的端点在本环境不可达）。
+    expect(Object.keys(configuration.providers)).toEqual(['provider']);
+  });
+
+  it('falls back to the built-in preset when no template is available', async () => {
+    const { buildSourceInstallConfiguration } = await import('../../src/installation/source-native-installer.js');
+    const configuration = buildSourceInstallConfiguration({
+      releaseId: 'release-1',
+      sourceRoot: '/app',
+    });
+    expect(Object.keys(configuration.agentClasses)).toContain('planner');
+    // 无 provider 时角色保持未启用，等待用户在设置页绑定。
+    expect(Object.values(configuration.agentClasses).every(agent => !agent.enabled)).toBe(true);
+  });
+});

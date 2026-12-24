@@ -12,6 +12,14 @@ import {
 import { InstallerCore } from './installation/installer-core.js';
 import { AccountLayoutMigrator } from './installation/account-layout-migrator.js';
 import { SourceNativeInstaller } from './installation/source-native-installer.js';
+import {
+  defaultConfigurationTemplateRoot,
+  loadDefaultConfigurationTemplate,
+} from './configuration/default-template.js';
+import { createAccountSkillResolver } from './configuration/skill-registry.js';
+import { ensureBootstrapProviderCredentials } from './configuration/container-bootstrap.js';
+import { resolveAccountPaths } from './account/account-paths.js';
+import { LOCAL_DEFAULT_ACCOUNT_ID } from './account/account-id.js';
 import { SourceNativeUpdater } from './installation/source-native-updater.js';
 import {
   ProductRootMigrator,
@@ -119,6 +127,23 @@ export async function runNativeInstallCli(
 
   if (args.command === 'install') {
     const secretScheme = 'file-secret';
+    // 镜像内随发布产物分发的默认配置模板。缺失或坏了都不阻断安装：模板只是
+    // 首启配置的一个来源，不是安装的前提。
+    const loadedTemplate = await loadDefaultConfigurationTemplate(
+      defaultConfigurationTemplateRoot(args.sourceRoot!),
+    ).catch(() => null);
+    const template = loadedTemplate?.config;
+    if (loadedTemplate) {
+      write(`using default configuration template v${loadedTemplate.meta.version}`);
+      // 模板里的 provider 可能还没有凭据（机器级凭据库没配这台机器的 key）。
+      // 写明确占位值：调用会得到供应商 401，用户在设置页替换即可。绝不覆盖
+      // 已存在的非空凭据。
+      const healed = await ensureBootstrapProviderCredentials({
+        config: template!,
+        secretStore,
+      });
+      if (healed.length > 0) write(`placeholder credentials written for: ${healed.join(', ')}`);
+    }
     const provider = await resolveInstallProvider(
       productEnvironment,
       { isInteractive, collectProviderConfiguration },
@@ -132,12 +157,20 @@ export async function runNativeInstallCli(
         paths,
         secretStore,
         detectCommand,
+        // 技能包解析器：首启修订要钉住技能目录（描述即 Planner 的路由依据）。
+        skillPackages: createAccountSkillResolver({
+          configRoot: resolveAccountPaths(LOCAL_DEFAULT_ACCOUNT_ID, paths.root).config,
+          builtinRoots: [join(args.sourceRoot!, 'dist', 'skills'), join(args.sourceRoot!, 'integrations')],
+        }),
       }).install({
         releaseId: args.releaseId,
         sourceRoot: args.sourceRoot!,
         ...(args.plannerRoot ? { plannerRoot: args.plannerRoot } : {}),
         executorPreset: 'desktop-pi',
         ...(args.memoryRoot ? { memoryRoot: args.memoryRoot } : {}),
+        // 默认配置模板（镜像内随发布产物分发）：有它就以它作配置骨架 ——
+        // 角色职责语义、技能绑定、模型组合都按模板来；没有则维持既有预设。
+        ...(template ? { template } : {}),
         ...(provider ? { provider: {
           baseUrl: provider.baseUrl,
           apiKey: provider.apiKey,
