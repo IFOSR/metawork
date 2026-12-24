@@ -1,6 +1,7 @@
 import type { PlannerProposalResult } from './planner-proposal.js';
 import type { PlannerRunProgressObserver } from './planner-progress.js';
 import type { HarnessUsageEvent } from '../executor/harness-driver.js';
+import type { PlannerToolCallTrace } from './planner-audit-contract.js';
 import type { PlannerConfigurationView } from '../configuration/index.js';
 import type { PlanningAgentPlan, PlanningContext } from './planning-types.js';
 
@@ -8,6 +9,11 @@ export interface PlanningProposalSubmitter {
   submit(plan: PlanningAgentPlan): Promise<PlannerProposalResult>;
   onProgress?: PlannerRunProgressObserver;
   onUsage?: (event: HarnessUsageEvent) => void;
+  /**
+   * Planner 工具调用轨迹。审计用它回答「这一轮 Planner 调了哪些工具、参数
+   * 是什么、结果如何」，不必去翻 Manager 的 session jsonl。
+   */
+  onToolCall?: (call: PlannerToolCallTrace) => void;
 }
 
 export interface ManagerSummaryInput {

@@ -1,3 +1,4 @@
+import type { PlannerToolCallTrace } from '../planning/planner-audit-contract.js';
 import {
   evaluatePlanAdmission,
   planAdmissionSnapshotFromControl,
@@ -1638,6 +1639,7 @@ export class MetaclawSession {
     // Manager host 上报工具轨迹后才非空，先记录回合级事实。
     const plannerRunAudit = new PlannerRunRepo(this.deps.db);
     const plannerRunStartedAt = Date.now();
+    const plannerToolCalls: PlannerToolCallTrace[] = [];
     const plannerRun = plannerRunAudit.start({
       sessionId: this.deps.sessionId,
       requestSource: 'session',
@@ -1659,6 +1661,7 @@ export class MetaclawSession {
           runtimeMode: 'session',
         }),
         onProgress: progress => this.recordPlannerProgressTrace(progress),
+        onToolCall: call => plannerToolCalls.push(call),
       });
     } catch (error) {
       plannerRunAudit.finish({
@@ -1667,7 +1670,7 @@ export class MetaclawSession {
         attemptCount: 0,
         durationMs: Date.now() - plannerRunStartedAt,
         errorSummary: (error as Error).message,
-        toolCalls: [],
+        toolCalls: plannerToolCalls,
       });
       this.interactionTraceStream.append({
         phase: 'planning',
@@ -1690,7 +1693,7 @@ export class MetaclawSession {
       attemptCount: result.status === 'convergence_exhausted' ? result.observed : 1,
       durationMs: Date.now() - plannerRunStartedAt,
       errorSummary: result.status === 'convergence_exhausted' ? result.message : null,
-      toolCalls: [],
+      toolCalls: plannerToolCalls,
     });
     this.recordPlannerProposalTerminalTrace(result, turnId);
     if (result.status === 'accepted') {

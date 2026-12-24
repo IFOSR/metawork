@@ -12,6 +12,8 @@
  * partial proposal.
  */
 
+import type { PlannerToolCallTrace } from '../planner-audit-contract.js';
+
 export const MANAGER_HOST_PROTOCOL_VERSION = 1;
 
 /** Per-message cap for both directions; a bigger message is a protocol failure. */
@@ -86,6 +88,8 @@ export interface ManagerProposal {
   readonly assistantReply?: string;
   /** Model calls the Manager reported for this turn. */
   readonly usage: readonly ManagerUsageEvent[];
+  /** Tool calls the Manager made this turn; the audit persists them. */
+  readonly toolCalls?: readonly PlannerToolCallTrace[];
 }
 
 export interface ManagerUsageEvent {

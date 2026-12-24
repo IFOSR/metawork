@@ -13,6 +13,7 @@ import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { MANAGER_DEFAULT_TURN_TIMEOUT_MS, ManagerHostError, type ManagerProposal, type ManagerTurnInput, type ManagerUsageEvent } from './protocol.js';
 import { PiRpcClient, type PiRpcEvent } from './rpc-client.js';
+import type { PlannerToolCallTrace } from '../planner-audit-contract.js';
 import type { PlannerRunProgressObserver, PlannerRunProgressPayload } from '../planner-progress.js';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -106,6 +107,8 @@ export class ManagerAgent {
     let progressSequence = 0;
     let progressTurn = 0;
     let progressToolSequence = 0;
+    /** 工具调用轨迹：审计与排障用，只记字段名不记内容。 */
+    const toolCallTraces: PlannerToolCallTrace[] = [];
     let streamStartedForTurn = -1;
     const progressStartedAt = Date.now();
     const isSummaryTurn = input.purpose === 'summary';
@@ -173,24 +176,40 @@ export class ManagerAgent {
           }
           case 'tool_execution_start': {
             progressToolSequence += 1;
+            const toolName = typeof event.toolName === 'string' ? event.toolName : 'unknown';
+            toolCallTraces.push({
+              sequence: progressToolSequence,
+              toolName,
+              status: 'completed',
+              argumentsSummary: { fields: fieldNames(event.args) },
+              resultSummary: {},
+            });
             emitProgress({
               kind: 'tool_started',
               toolSequence: progressToolSequence,
-              toolName: typeof event.toolName === 'string' ? event.toolName : 'unknown',
+              toolName,
               argumentFields: fieldNames(event.args),
             });
             break;
           }
-          case 'tool_execution_end':
+          case 'tool_execution_end': {
+            const toolName = typeof event.toolName === 'string' ? event.toolName : 'unknown';
+            const trace = [...toolCallTraces].reverse().find(item => item.toolName === toolName
+              && Object.keys(item.resultSummary).length === 0);
+            if (trace) {
+              trace.resultSummary = { fields: fieldNames(event.result) };
+              if (event.isError === true) trace.status = 'failed';
+            }
             emitProgress({
               kind: 'tool_completed',
               toolSequence: progressToolSequence,
-              toolName: typeof event.toolName === 'string' ? event.toolName : 'unknown',
+              toolName,
               argumentFields: [],
               status: event.isError === true ? 'failed' : 'completed',
               resultFields: fieldNames(event.result),
             });
             break;
+          }
           case 'message_end':
             {
               const reported = collectAssistantFailure(event);
@@ -310,7 +329,7 @@ export class ManagerAgent {
             : 'manager turn produced no proposal',
         );
       }
-      return { proposal, usage, assistantReply };
+      return { proposal, usage, assistantReply, toolCalls: toolCallTraces };
     } catch (error) {
       if (error instanceof ManagerHostError) throw error;
       throw new ManagerHostError('manager_invalid_output', String(error), { cause: error });
