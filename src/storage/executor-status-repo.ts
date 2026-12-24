@@ -11,6 +11,7 @@ interface StatusRow {
   class_health: ControlExecutorStatusProjection['classHealth'];
   recent_attempts_json: string;
   recent_recovery_checks_json: string;
+  missing_skills_json: string | null;
   updated_at: string;
 }
 
@@ -41,13 +42,14 @@ export class ControlExecutorStatusRepo {
     this.db.prepare(`
       INSERT INTO executor_status (
         agent_class_name, configuration_revision, class_health,
-        recent_attempts_json, recent_recovery_checks_json, updated_at
+        recent_attempts_json, recent_recovery_checks_json, missing_skills_json, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(agent_class_name, configuration_revision) DO UPDATE SET
         class_health = excluded.class_health,
         recent_attempts_json = excluded.recent_attempts_json,
         recent_recovery_checks_json = excluded.recent_recovery_checks_json,
+        missing_skills_json = excluded.missing_skills_json,
         updated_at = excluded.updated_at
     `).run(
       projection.agentClassName,
@@ -55,6 +57,7 @@ export class ControlExecutorStatusRepo {
       projection.classHealth,
       JSON.stringify(projection.recentAttempts),
       JSON.stringify(projection.recentRecoveryChecks),
+      JSON.stringify(projection.missingSkills ?? []),
       projection.updatedAt,
     );
   }
@@ -67,12 +70,16 @@ function rowToProjection(row: StatusRow): RevisionedControlExecutorStatusProject
   const recentRecoveryChecks = JSON.parse(
     row.recent_recovery_checks_json,
   ) as ControlExecutorStatusProjection['recentRecoveryChecks'];
+  const missingSkills = JSON.parse(
+    row.missing_skills_json ?? '[]',
+  ) as ControlExecutorStatusProjection['missingSkills'];
   return {
     agentClassName: row.agent_class_name,
     configurationRevision: row.configuration_revision,
     classHealth: row.class_health,
     recentAttempts,
     recentRecoveryChecks,
+    missingSkills: Array.isArray(missingSkills) ? missingSkills : [],
     updatedAt: row.updated_at,
   };
 }

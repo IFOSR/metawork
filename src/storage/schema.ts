@@ -161,9 +161,50 @@ function runUpgrade68To69(db: Database.Database): void {
   db.prepare('UPDATE schema_version SET version = ?').run(69);
 }
 
+/**
+ * Schema 69 → 70: `executor_status.missing_skills_json`。
+ *
+ * 该列记录这个 Executor 绑定了哪些技能包、但此刻解析不到（包被删、被改名或
+ * 不可读）。它让「技能硬约束」在派发前就能生效：需要该技能的工序不再派给
+ * 拿不到包的 Executor，而不是等 attempt 启动时才失败。
+ *
+ * 列可空且有默认值：历史行等价于「没有缺失技能」。表重建而不是 ALTER ——
+ * SQLite 的 ADD COLUMN 会重排 CREATE TABLE 语句并丢掉换行，而 Runtime 逐字
+ * 比对 DDL，重建才能让升级后的库与全新库一致。
+ */
+function runUpgrade69To70(db: Database.Database): void {
+  const columns = db.prepare("PRAGMA table_info('executor_status')").all() as Array<{ name: string }>;
+  if (!columns.length) {
+    throw new Error('schema 69 upgrade: executor_status is missing');
+  }
+  if (columns.some(column => column.name === 'missing_skills_json')) {
+    db.prepare('UPDATE schema_version SET version = ? WHERE version = 69').run(70);
+    return;
+  }
+  const indexes = db.prepare(
+    "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='executor_status' AND sql IS NOT NULL",
+  ).all() as Array<{ sql: string }>;
+  const targetSql = currentObjectSql('CREATE TABLE executor_status (');
+  db.exec('CREATE TEMP TABLE executor_status_upgrade AS SELECT * FROM executor_status');
+  db.exec('DROP TABLE executor_status');
+  db.exec(targetSql);
+  // 新列没有旧行对应值：按列名显式拷贝，新列取默认空列表。
+  db.exec(`INSERT INTO executor_status (
+      agent_class_name, configuration_revision, class_health,
+      recent_attempts_json, recent_recovery_checks_json, missing_skills_json, updated_at
+    ) SELECT
+      agent_class_name, configuration_revision, class_health,
+      recent_attempts_json, recent_recovery_checks_json, '[]', updated_at
+    FROM executor_status_upgrade`);
+  db.exec('DROP TABLE executor_status_upgrade');
+  for (const index of indexes) db.exec(index.sql);
+  db.prepare('UPDATE schema_version SET version = ? WHERE version = 69').run(70);
+}
+
 const SUPPORTED_UPGRADES: Readonly<Record<number, (db: Database.Database) => void>> = {
   67: runUpgrade67To68,
   68: runUpgrade68To69,
+  69: runUpgrade69To70,
 };
 
 /**

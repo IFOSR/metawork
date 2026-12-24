@@ -11,6 +11,7 @@
  * callbacks（appendOutput/setCurrentTaskId/getCurrentTaskId/refreshRuntimeState）。
  */
 
+import type { PlannerToolCallTrace } from '../planning/planner-audit-contract.js';
 import type { UsagePayerResolver } from '../metering/usage-payer.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { GuidanceProposal, RuntimeState } from '../core/types.js';
@@ -984,6 +985,10 @@ export class ConversationSession {
     // combinations (uncertain cancellations) before the Planner classifies a
     // same-topic conflict, so explicit new work is not held by dead state.
     await this.reconcileAdmissionBeforePlanning();
+    // 规划回合前巡检一次 Executor 状态与技能包可用性：派发要用最新事实选
+    // 候选。巡检自身带节流，不会每个回合都碰磁盘。
+    await this.deps.runtimePort.commands.refreshExecutors({ trigger: 'planning_cycle' })
+      .catch(() => undefined);
     this.beginPlannerTurn(userInput, images, attachments);
     await this.refreshMemoryRecall(userInput);
     const context = this.buildPlanningContext(userInput, images, attachments);
@@ -1005,6 +1010,7 @@ export class ConversationSession {
     // 上报工具轨迹后填充。
     const plannerRunAudit = this.deps.db ? new PlannerRunRepo(this.deps.db) : null;
     const plannerRunStartedAt = Date.now();
+    const plannerToolCalls: PlannerToolCallTrace[] = [];
     const plannerPolicy = context.configuration.planner?.modelPolicy;
     const plannerRun = plannerRunAudit?.start({
       sessionId: context.request.sessionId,
@@ -1063,6 +1069,7 @@ export class ConversationSession {
         },
         onProgress: progress => this.recordPlannerProgressTrace(progress),
         onUsage: usage => this.recordPlannerUsage(usage, context.configuration.revisionId),
+        onToolCall: call => plannerToolCalls.push(call),
       });
     } catch (error) {
       if (this.isCancelledTurn()) {
@@ -1077,7 +1084,7 @@ export class ConversationSession {
         attemptCount: 0,
         durationMs: Date.now() - plannerRunStartedAt,
         errorSummary: (error as Error).message,
-        toolCalls: [],
+        toolCalls: plannerToolCalls,
       });
       this.appendTrace({
         phase: 'planning',
@@ -1101,7 +1108,7 @@ export class ConversationSession {
       attemptCount: result.status === 'convergence_exhausted' ? result.observed : 1,
       durationMs: Date.now() - plannerRunStartedAt,
       errorSummary: result.status === 'convergence_exhausted' ? result.message : null,
-      toolCalls: [],
+      toolCalls: plannerToolCalls,
     });
     if (this.isCancelledTurn()) {
       this.appendTurnCancelledTrace('用户取消了本轮；Planner 结果未被采纳。');

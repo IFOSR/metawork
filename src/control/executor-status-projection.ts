@@ -31,7 +31,36 @@ export interface ControlExecutorStatusProjection {
   classHealth: AgentClassHealth;
   recentAttempts: RecentExecutionAttempt[];
   recentRecoveryChecks: RecentExecutorRecoveryCheck[];
+  /**
+   * 该 Executor 绑定了但此刻解析不到的技能包。
+   *
+   * 缺包不等于角色坏了：角色对不需要该技能的工序照常可用。因此它是独立事实，
+   * 不进 classHealth —— classHealth 的错误会把角色整体下线。
+   */
+  missingSkills: string[];
   updatedAt: string;
+}
+
+/**
+ * 记录技能包可用性。纯函数：只改这一个事实，不动健康与最近尝试。
+ */
+export function projectSkillHealth(
+  current: ControlExecutorStatusProjection | null,
+  input: {
+    agentClassName: string;
+    missingSkills: readonly string[];
+    checkedAt: string;
+  },
+): ControlExecutorStatusProjection {
+  const missingSkills = [...new Set(input.missingSkills.map(name => name.trim()).filter(Boolean))].sort();
+  return {
+    agentClassName: input.agentClassName,
+    classHealth: current?.classHealth ?? 'unverified',
+    recentAttempts: current?.recentAttempts ?? [],
+    recentRecoveryChecks: current?.recentRecoveryChecks ?? [],
+    missingSkills,
+    updatedAt: input.checkedAt,
+  };
 }
 
 export function projectExecutionOutcome(
@@ -72,6 +101,7 @@ export function projectExecutionOutcome(
           : current?.classHealth ?? 'unverified',
     recentAttempts: [attempt, ...(current?.recentAttempts ?? [])].slice(0, 10),
     recentRecoveryChecks: current?.recentRecoveryChecks ?? [],
+    missingSkills: current?.missingSkills ?? [],
     updatedAt: input.completedAt,
   };
 }

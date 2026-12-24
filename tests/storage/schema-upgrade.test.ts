@@ -167,3 +167,54 @@ describe('schema 68 -> 69 upgrade', () => {
     } finally { db.close(); }
   });
 });
+
+/**
+ * Schema 70 adds Executor skill-package availability:
+ * `executor_status.missing_skills_json` records the Skill packages an Executor
+ * is bound to but cannot resolve right now. The column is additive, so an
+ * installed database must gain it in place and keep its rows.
+ */
+describe('schema 69 -> 70 upgrade', () => {
+  function schema69(): Database.Database {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = OFF');
+    initializeDatabaseSchema(db);
+    db.exec('ALTER TABLE executor_status DROP COLUMN missing_skills_json');
+    db.prepare('UPDATE schema_version SET version = 69').run();
+    db.prepare(`INSERT INTO executor_status
+      (agent_class_name, configuration_revision, class_health, recent_attempts_json, recent_recovery_checks_json, updated_at)
+      VALUES ('executor-a', 'revision-1', 'healthy', '[]', '[]', 'now')`).run();
+    return db;
+  }
+
+  it('adds the missing skills column in place and keeps existing rows', () => {
+    const db = schema69();
+    try {
+      expect(prepareDatabaseSchema(db)).toBe('upgraded');
+      expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: CURRENT_SCHEMA_VERSION });
+      const columns = db.prepare('PRAGMA table_info(executor_status)').all() as Array<{ name: string }>;
+      expect(columns.some(column => column.name === 'missing_skills_json')).toBe(true);
+      const row = db.prepare(
+        'SELECT agent_class_name, class_health, missing_skills_json FROM executor_status',
+      ).get();
+      expect(row).toEqual({
+        agent_class_name: 'executor-a',
+        class_health: 'healthy',
+        missing_skills_json: '[]',
+      });
+      db.prepare("UPDATE executor_status SET missing_skills_json = '[\"zhixiang-knowledge\"]'").run();
+      expect(db.prepare('SELECT missing_skills_json FROM executor_status').get())
+        .toEqual({ missing_skills_json: '["zhixiang-knowledge"]' });
+    } finally { db.close(); }
+  });
+
+  it('walks a 67 database through every upgrade step', () => {
+    const db = schema67();
+    try {
+      expect(prepareDatabaseSchema(db)).toBe('upgraded');
+      expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: CURRENT_SCHEMA_VERSION });
+      const columns = db.prepare('PRAGMA table_info(executor_status)').all() as Array<{ name: string }>;
+      expect(columns.some(column => column.name === 'missing_skills_json')).toBe(true);
+    } finally { db.close(); }
+  });
+});

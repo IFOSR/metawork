@@ -11,6 +11,7 @@ import type Database from 'better-sqlite3';
 import { ExecutorProbeError, WorkUnitClaimService } from '../execution/work-unit-claim-service.js';
 import { ExecutorRecoveryRefreshService } from '../execution/executor-recovery-refresh-service.js';
 import { ControlExecutorStatusProjector } from '../execution/control-executor-status-projector.js';
+import { ExecutorSkillHealthService } from '../execution/executor-skill-health-service.js';
 import type { ControlExecutorStatusRepo } from '../storage/executor-status-repo.js';
 import { WorkUnitRepo } from '../storage/work-unit-repo.js';
 import type { ExecutionRuntime, ExecutorRegistry } from '../execution/execution-runtime.js';
@@ -19,6 +20,11 @@ import type { ControlExecutionRuntime } from '../execution/control-execution-run
 export interface AccountCoordinatorServices {
   readonly workUnitClaimService: WorkUnitClaimService;
   readonly executorRecoveryRefreshService: ExecutorRecoveryRefreshService;
+  /**
+   * 技能包可用性巡检。缺省为 null（没有技能包解析器时不做巡检，执行层的
+   * fail-closed 仍然兜底）。
+   */
+  readonly executorSkillHealthService: ExecutorSkillHealthService | null;
   bindControlExecutionRuntime(runtime: ControlExecutionRuntime): void;
 }
 
@@ -28,6 +34,10 @@ export function buildAccountCoordinatorServices(deps: {
   executorRegistry: ExecutorRegistry;
   kernelExecutorStatusRepo: ControlExecutorStatusRepo;
   getConfigurationRevision: () => string;
+  /** 技能包解析器：缺省时不巡检。 */
+  resolveSkillPackages?: (names: readonly string[]) => Promise<ReadonlyArray<{ name: string }>>;
+  /** 当前修订的启用 Executor 及其绑定技能。 */
+  listSkillBoundExecutors?: () => Array<{ agentClassRef: string; skills: readonly string[] }>;
 }): AccountCoordinatorServices {
   const kernelExecutorStatusProjector = new ControlExecutorStatusProjector(deps.kernelExecutorStatusRepo);
   let kernelExecutionRuntimeRef: ControlExecutionRuntime | null = null;
@@ -54,6 +64,17 @@ export function buildAccountCoordinatorServices(deps: {
       return true;
     },
   );
+
+  const executorSkillHealthService = deps.resolveSkillPackages && deps.listSkillBoundExecutors
+    ? new ExecutorSkillHealthService({
+      statusProjector: kernelExecutorStatusProjector,
+      listExecutors: async () => ({
+        revisionId: deps.getConfigurationRevision(),
+        executors: deps.listSkillBoundExecutors!(),
+      }),
+      resolveSkillPackages: deps.resolveSkillPackages,
+    })
+    : null;
 
   const executorRecoveryRefreshService = new ExecutorRecoveryRefreshService({
     statusRepo: deps.kernelExecutorStatusRepo,
@@ -82,6 +103,7 @@ export function buildAccountCoordinatorServices(deps: {
   return {
     workUnitClaimService,
     executorRecoveryRefreshService,
+    executorSkillHealthService,
     bindControlExecutionRuntime: runtime => {
       kernelExecutionRuntimeRef = runtime;
     },

@@ -110,6 +110,45 @@ describe('Account production Router dispatch wiring', () => {
     expect(result.decision?.excluded).toContainEqual({ agentClassRef: 'pi', reason: 'provider_unavailable' });
   });
 
+  it('excludes an Executor that cannot resolve a Skill the Subtask requires', async () => {
+    const fixture = setup();
+    // 子任务要求该技能，而角色此刻拿不到包：派发前就知道，不必等 attempt 启动失败。
+    fixture.state.subtask = {
+      ...fixture.state.subtask!,
+      requiredSkills: ['zhixiang-knowledge'],
+    };
+    fixture.executorStatuses.push({
+      agentClassName: 'pi',
+      classHealth: 'healthy',
+      recentAttempts: [],
+      recentRecoveryChecks: [],
+      missingSkills: ['zhixiang-knowledge'],
+      updatedAt: new Date().toISOString(),
+    });
+    const result = await fixture.dispatch(fixture.item);
+    expect(result).toMatchObject({ binding: null, decision: { outcome: 'no_candidate' } });
+    expect(fixture.decide).not.toHaveBeenCalled();
+    expect(result.decision?.excluded).toContainEqual({ agentClassRef: 'pi', reason: 'missing_capability' });
+  });
+
+  it('keeps an Executor with a missing Skill eligible for work that needs no Skill', async () => {
+    const fixture = setup();
+    fixture.executorStatuses.push({
+      agentClassName: 'pi',
+      classHealth: 'healthy',
+      recentAttempts: [],
+      recentRecoveryChecks: [],
+      missingSkills: ['zhixiang-knowledge'],
+      updatedAt: new Date().toISOString(),
+    });
+    const dispatch = fixture.dispatch(fixture.item);
+    await fixture.started;
+    fixture.finish();
+    const result = await dispatch;
+    // 缺包是精确到技能的事实，不是角色级故障：不依赖该技能的工序照常派发。
+    expect(result.binding).toMatchObject({ agentClassRef: 'pi' });
+  });
+
   it('carries the deciding Query into Router metering and writes nothing without one', async () => {
     const withQuery = setup();
     const first = withQuery.dispatch({ ...withQuery.item, queryId: 'query-1' });

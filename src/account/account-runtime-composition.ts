@@ -163,6 +163,11 @@ export function buildAccountRuntimeComposition(deps: {
   usagePayer?: Payer;
   resolveUsagePayer?: UsagePayerResolver;
   spanRoutingEvaluator?: import('../routing/span-routing-types.js').SpanRoutingEvaluator | null;
+  /**
+   * 技能包解析器：技能包可用性巡检用。缺省时不巡检 —— 执行层的 fail-closed
+   * 仍然兜底（attempt 启动前比对必需技能与物化清单）。
+   */
+  resolveSkillPackages?: (names: readonly string[]) => Promise<ReadonlyArray<{ name: string }>>;
   queryUsageLifecycle?: QueryUsageLifecycle;
   onSystemResultDelivery?: (sessionId: string, delivery: ConversationResultDelivery) => Promise<void>;
   appendExecutionTrace?: (sessionId: string, input: ExecutionTraceAppendInput) => void;
@@ -197,6 +202,17 @@ export function buildAccountRuntimeComposition(deps: {
     executorRegistry: executionServices.executorRegistry,
     kernelExecutorStatusRepo: repositories.kernelExecutorStatusRepo,
     getConfigurationRevision: deps.getConfigurationRevision,
+    ...(deps.resolveSkillPackages ? {
+      resolveSkillPackages: deps.resolveSkillPackages,
+      listSkillBoundExecutors: () => Object.values(
+        deps.stagedConfiguration.snapshot.config.agentClasses,
+      )
+        .filter(agentClass => agentClass.kind === 'executor' && agentClass.enabled)
+        .map(agentClass => ({
+          agentClassRef: agentClass.generatedRuntimeRef,
+          skills: agentClass.skills,
+        })),
+    } : {}),
   });
   const taskStateAuthority = createTaskStateAuthority({
     db: deps.db,

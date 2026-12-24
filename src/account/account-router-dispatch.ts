@@ -69,12 +69,28 @@ export function createAccountRouteDispatcher(deps: {
       const unavailable = deps.readExecutorStatuses
         ? unavailableAgentClasses(deps.readExecutorStatuses(item.configurationRevision), new Date().toISOString())
         : new Set<string>();
+      // 技能包缺失的事实（Executor 状态投影）：需要该技能的工序不再派给此刻
+      // 拿不到包的角色。排除是精确到技能的 —— 该角色对不需要该技能的工序
+      // 仍然可用，不会被整体下线。
+      const requiredSkills = subtask.requiredSkills ?? [];
+      const missingSkillExecutors = new Map<string, string[]>();
+      if (requiredSkills.length > 0 && deps.readExecutorStatuses) {
+        for (const status of deps.readExecutorStatuses(item.configurationRevision)) {
+          const missing = (status.missingSkills ?? []).filter(skill => requiredSkills.includes(skill));
+          if (missing.length > 0) missingSkillExecutors.set(status.agentClassName, missing);
+        }
+      }
       const excluded = new Map<string, RouteExclusionReason>();
       const candidates = subtask.executorBindings
         .filter(binding => !failed.has(authorizedExecutorBindingFingerprint(binding)))
         .filter(binding => {
           if (!unavailable.has(binding.agentClassRef)) return true;
           excluded.set(binding.agentClassRef, 'provider_unavailable');
+          return false;
+        })
+        .filter(binding => {
+          if (!missingSkillExecutors.has(binding.agentClassRef)) return true;
+          excluded.set(binding.agentClassRef, 'missing_capability');
           return false;
         })
         .map(binding => {

@@ -1543,6 +1543,9 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
     stagedConfiguration,
     plannerBinding: stagedConfiguration.plannerBinding,
     plannerBindingFingerprint: stagedConfiguration.plannerBindingFingerprint,
+    // 技能包可用性巡检：绑定名解析不到包时把事实落进 Executor 状态投影，
+    // 派发据此跳过「此刻拿不到该技能」的角色（执行层 fail-closed 仍兜底）。
+    resolveSkillPackages: names => skillPackages.resolveSkillPackages(names),
     getPlannerBinding: () => ({
       plannerBinding: stagedConfiguration.plannerBinding,
       plannerBindingFingerprint: stagedConfiguration.plannerBindingFingerprint,

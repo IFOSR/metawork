@@ -1,5 +1,5 @@
 /** ADR-0055 D8: the sole fresh SQLite schema. No historical upgrades or bills. */
-export const CURRENT_SCHEMA_VERSION = 69;
+export const CURRENT_SCHEMA_VERSION = 70;
 
 export const CURRENT_SCHEMA_SQL = `
       CREATE TABLE model_usage_facts (
@@ -365,6 +365,7 @@ CREATE TABLE executor_status (
         class_health TEXT NOT NULL DEFAULT 'unverified',
         recent_attempts_json TEXT NOT NULL DEFAULT '[]',
         recent_recovery_checks_json TEXT NOT NULL DEFAULT '[]',
+        missing_skills_json TEXT NOT NULL DEFAULT '[]',
         updated_at TEXT NOT NULL,
         PRIMARY KEY (agent_class_name, configuration_revision),
         FOREIGN KEY (configuration_revision) REFERENCES configuration_revisions(revision_id)

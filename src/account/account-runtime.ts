@@ -576,6 +576,9 @@ export class AccountRuntime implements AccountRuntimeHandle {
         },
         refreshExecutors: input => {
           if (!coordinator) throw new Error('Executor recovery service is unavailable');
+          // 技能包可用性巡检与恢复巡检同周期：两者都是「角色此刻能不能接活」
+          // 的事实，缺一个都会让派发拿到过期的候选集。
+          void coordinator.executorSkillHealthService?.refresh().catch(() => undefined);
           return coordinator.executorRecoveryRefreshService.refresh(input);
         },
         // Cancelling a planning turn now closes the Manager's turn; the Manager

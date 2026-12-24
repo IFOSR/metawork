@@ -1,6 +1,7 @@
 import {
   projectExecutionOutcome,
   projectRecoveryCheck,
+  projectSkillHealth,
   type ExecutorRecoveryRefreshTrigger,
 } from '../control/executor-status-projection.js';
 import type {
@@ -28,6 +29,27 @@ export class ControlExecutorStatusProjector {
       ), {
         ...input,
         completedAt: input.completedAt ?? new Date().toISOString(),
+      }),
+      configurationRevision: input.configurationRevision,
+    };
+    this.repo.upsert(projection);
+    return projection;
+  }
+
+  recordSkillHealth(input: {
+    agentClassName: string;
+    configurationRevision: string;
+    missingSkills: readonly string[];
+    checkedAt?: string;
+  }): RevisionedControlExecutorStatusProjection {
+    const projection = {
+      ...projectSkillHealth(this.repo.findByAgentClassName(
+        input.agentClassName,
+        input.configurationRevision,
+      ), {
+        agentClassName: input.agentClassName,
+        missingSkills: input.missingSkills,
+        checkedAt: input.checkedAt ?? new Date().toISOString(),
       }),
       configurationRevision: input.configurationRevision,
     };
