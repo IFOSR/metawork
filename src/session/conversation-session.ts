@@ -61,6 +61,7 @@ import {
   type PlannerProposalSubmission,
 } from '../planning/planner-proposal.js';
 import { PlannerProposalRepo } from '../storage/planner-proposal-repo.js';
+import { PlannerRunRepo } from '../storage/planner-run-repo.js';
 import {
   PlannerTurnInputRepo,
   plannerTurnInputHash,
@@ -999,6 +1000,27 @@ export class ConversationSession {
       details: { configurationRevision: context.configuration.revisionId },
       eventKey: 'planner',
     });
+    // Planner 运行审计：回合级事实（状态、尝试次数、时长、失败原因）入库，
+    // 出问题时不必翻 Manager 的 session jsonl。工具调用清单待 Manager host
+    // 上报工具轨迹后填充。
+    const plannerRunAudit = this.deps.db ? new PlannerRunRepo(this.deps.db) : null;
+    const plannerRunStartedAt = Date.now();
+    const plannerPolicy = context.configuration.planner?.modelPolicy;
+    const plannerRun = plannerRunAudit?.start({
+      sessionId: context.request.sessionId,
+      requestSource: context.request.source,
+      configurationRevision: context.configuration.revisionId,
+      plannerBinding: {
+        agentClassRef: 'planner',
+        harnessRef: context.configuration.planner?.harnessRef ?? 'planner',
+        providerRef: this.deps.plannerProviderRef ?? '',
+        modelRef: this.deps.plannerModelId
+          ?? (plannerPolicy?.mode === 'fixed' ? plannerPolicy.modelRef : ''),
+        permissionProfileRef: null,
+        configurationRevision: context.configuration.revisionId,
+      },
+      plannerBindingFingerprint: this.deps.plannerBindingFingerprint ?? '',
+    });
     this.activePlannerRuns += 1;
     this.notify();
     let result: PlannerProposalResult;
@@ -1049,6 +1071,14 @@ export class ConversationSession {
         this.appendTurnCancelledTrace('本轮到用户取消为止，未创建任务。');
         return true;
       }
+      plannerRunAudit?.finish({
+        id: plannerRun?.id ?? '',
+        status: 'failed',
+        attemptCount: 0,
+        durationMs: Date.now() - plannerRunStartedAt,
+        errorSummary: (error as Error).message,
+        toolCalls: [],
+      });
       this.appendTrace({
         phase: 'planning',
         actor: 'planner',
@@ -1065,6 +1095,14 @@ export class ConversationSession {
       this.endPlannerTurn();
       this.notify();
     }
+    plannerRunAudit?.finish({
+      id: plannerRun?.id ?? '',
+      status: 'completed',
+      attemptCount: result.status === 'convergence_exhausted' ? result.observed : 1,
+      durationMs: Date.now() - plannerRunStartedAt,
+      errorSummary: result.status === 'convergence_exhausted' ? result.message : null,
+      toolCalls: [],
+    });
     if (this.isCancelledTurn()) {
       this.appendTurnCancelledTrace('用户取消了本轮；Planner 结果未被采纳。');
       return true;
