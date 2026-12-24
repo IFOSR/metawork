@@ -98,7 +98,34 @@
 | Planner 工具调用轨迹 | Manager host 采集 `tool_execution_*` 事件 → submitter `onToolCall` → 会话审计落 `planner_tool_calls`（只记字段名，不记内容） |
 | Planner 上下文预算 | 路由简报按角色数分配预算（总 6000 字符，单角色 120–2000），字段优先级固定：标识与硬事实永不丢，职责 → 适用/交接 → 技能描述依次裁剪；渲染确定性 |
 
-## 5. 已知取舍与后续
+## 5. 默认配置模板（容器首启）
+
+以本实例当时的 active 修订为模板，容器首启（全新数据卷、无任何 active 修订）直接
+写入一个可用的配置，免去「先起服务、再到设置页逐项配置」：
+
+- 模板：`templates/default-instance/{config.yaml,template.json}`（v1，导出自
+  revision-522263a2）；打包到 `dist/templates/default-instance/`（发布产物自带）
+- 播种：走 ConfigurationService 的完整流程（草稿 → 校验 → 编译 → 探测 → 激活），
+  修订历史、`skills.json` 钉住与画像指纹自动正确
+- 边界：只播种空实例；模板不含密钥（只有 apiKeyRef）；失败回退最小骨架并打印原因
+- 开关：`METAWORK_CONTAINER_BOOTSTRAP=1` 时默认开启，`METAWORK_SEED_DEFAULT_TEMPLATE=0`
+  显式关闭
+- 顺带修掉：bootstrap service 此前没注入技能解析器 → 首启修订的 `skills.json` 是空的，
+  能力画像里没有技能描述
+
+真机验证（全新隔离实例，端口 8790）：
+
+```
+[bootstrap] 已写入默认配置模板 v1：bootstrap-r-2026-12-24t06-34-32-597z（导出自 revision-522263a2）
+skills.json → zhixiang-knowledge + 完整描述
+问「公司的年假有几天」→ 派发知享助理 → 知识库原文作答（带来源）
+```
+
+发现并记录：技能凭据是**账户级**事实，不随模板分发。全新实例缺知享 key 时，
+Executor 明确报告「无法检索，请到设置页的技能区块配置 API Key」而不是编答案 ——
+失败方向正确，但要让新实例开箱即用，技能凭据需要一次配置或从机器凭据导入。
+
+## 6. 已知取舍与后续
 
 - **模型层**：Planner 仍是内网 Qwen（慢回合、偶发字段错位——机械营救与修复
   循环缓解）。GLM 配额 2026-12-24 11:49（UTC+8）重置后应切回。
