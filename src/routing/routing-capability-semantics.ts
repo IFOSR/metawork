@@ -16,7 +16,9 @@ export const ROUTING_CAPABILITY_SEMANTIC_PATTERNS: Readonly<
 > = {
   'current-web-research': [
     /\b(?:browse|public web|research|search|source verification|web)\b/iu,
-    /(?:公共网络|来源核验|搜索|检索|研究)/u,
+    // 「公开网络」与「公共网络」都收：用户写职责时两者混用，漏掉任何一个
+    // 都会让角色自述的调研能力在排序与手册发布里静默消失。
+    /(?:公共网络|公开网络|来源核验|搜索|检索|研究)/u,
   ],
   'image-editing': [
     /\bimage edit(?:ing)?\b/iu,

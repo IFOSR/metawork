@@ -1633,6 +1633,18 @@ export class MetaclawSession {
     });
     this.appendOutput('【MetaClaw｜理解用户请求】');
     const context = this.buildPlanningContext(userInput, images);
+    // Planner 运行审计：出问题时能从库里回答「这一轮跑了多久、试了几次、
+    // 败在哪」，而不是去翻 Manager 的 session jsonl。工具调用清单要等
+    // Manager host 上报工具轨迹后才非空，先记录回合级事实。
+    const plannerRunAudit = new PlannerRunRepo(this.deps.db);
+    const plannerRunStartedAt = Date.now();
+    const plannerRun = plannerRunAudit.start({
+      sessionId: this.deps.sessionId,
+      requestSource: 'session',
+      configurationRevision: context.configuration.revisionId,
+      plannerBinding: this.plannerBinding,
+      plannerBindingFingerprint: this.plannerBindingFingerprint,
+    });
     this.activePlannerRuns += 1;
     this.notify();
     let result: PlannerProposalResult;
@@ -1649,6 +1661,14 @@ export class MetaclawSession {
         onProgress: progress => this.recordPlannerProgressTrace(progress),
       });
     } catch (error) {
+      plannerRunAudit.finish({
+        id: plannerRun.id,
+        status: 'failed',
+        attemptCount: 0,
+        durationMs: Date.now() - plannerRunStartedAt,
+        errorSummary: (error as Error).message,
+        toolCalls: [],
+      });
       this.interactionTraceStream.append({
         phase: 'planning',
         actor: 'planner',
@@ -1664,6 +1684,14 @@ export class MetaclawSession {
       this.activePlannerRuns = Math.max(0, this.activePlannerRuns - 1);
       this.notify();
     }
+    plannerRunAudit.finish({
+      id: plannerRun.id,
+      status: 'completed',
+      attemptCount: result.status === 'convergence_exhausted' ? result.observed : 1,
+      durationMs: Date.now() - plannerRunStartedAt,
+      errorSummary: result.status === 'convergence_exhausted' ? result.message : null,
+      toolCalls: [],
+    });
     this.recordPlannerProposalTerminalTrace(result, turnId);
     if (result.status === 'accepted') {
       if (result.outcome === 'no_action') this.appendOutput(result.displayText);
