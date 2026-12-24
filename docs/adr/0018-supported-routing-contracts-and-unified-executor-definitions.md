@@ -102,6 +102,26 @@ The Skill list is part of the Work Graph contract and is persisted with the
 Subtask, so a restart or a replan keeps the constraint. A proposal that
 predates the field is read as declaring no Skill.
 
+## Skill package availability becomes a routing fact (2026-12-24)
+
+The Skill constraint was enforced only at the Attempt: an Executor that could
+not materialize a declared Skill refused to start, which is correct but
+reactive — every Subtask that needs the Skill discovers the missing package by
+hitting it.
+
+Skill package availability is now a durable fact on the Executor status
+projection (`executor_status.missing_skills_json`). A refresh resolves the
+bound packages of every enabled Executor and records the ones that cannot be
+resolved; the refresh is throttled per revision and runs with the Executor
+recovery refresh, so it never turns into a per-turn disk walk.
+
+The Router excludes a binding when the Subtask requires a Skill the Executor is
+missing, with the existing `missing_capability` reason. The exclusion is
+precise to the Skill: the Executor stays available for Subtasks that need no
+Skill, and a missing package never becomes a class-level fault that takes the
+role offline. The Attempt-level check remains the backstop for the window
+between a package disappearing and the next refresh.
+
 ## The Planner declares the preference chain (2026-12-23)
 
 The ordered Preferred AgentClass List this ADR has required since 2026-07-27

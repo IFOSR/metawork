@@ -1917,6 +1917,22 @@ _Avoid_: tool list, hard permission, free-form capability tag
 A Subtask may declare `requiredSkills` (the skill packages its Executor must carry) and `preferredAgentClassRefs` (the Planner's ordered preference: the first entry is its first choice, the rest form the fallback chain). The declaration is binding, not advisory — candidate resolution keeps only the Executor AgentClasses that carry every declared skill, and a skill name no enabled Executor carries fails the proposal instead of dispatching. The constraint also reaches the Attempt: an Executor that cannot materialize a declared skill does not start the Subtask, so a missing package fails loudly instead of producing an unsourced answer. A Subtask without declared skills stays unconstrained. The dispatch order follows the Planner's declared preference when present; otherwise it is computed from the role facts — skill coverage, the routing capabilities the goal and the role's use cases imply, the role's own hand-off cases. The Router's decision model reads the same role facts plus the preference chain, so the decision and the fallback order cannot disagree. A preference reorders only: the hard filters still decide who is eligible.
 _Avoid_: skill suggestion, preference, executor tool list
 
+**Executor Skill Availability**:
+The Skill packages an Executor is bound to but cannot resolve right now. It is a
+durable fact on the Executor status projection, separate from class health: a
+missing package removes the Executor only from Subtasks that require that
+Skill, never from the role's other work. The Router excludes such a binding
+with the `missing_capability` reason; the Attempt-level check stays the
+backstop between a package disappearing and the next refresh.
+_Avoid_: class-level fault, executor health, skill suggestion
+
+**Planner Run Audit**:
+The durable record of one Planner turn: status, attempt count, duration, failure
+summary and the tool calls the Planner made. It answers "what did this turn
+try, for how long, and what failed" from storage instead of from the Manager's
+session log. Tool call traces carry field names, never content.
+_Avoid_: session transcript, proposal body, query usage record
+
 **Manager Routing Brief**:
 The Executor roster the Runtime renders into every Planner turn from the pinned configuration revision: each enabled Executor with its skills, routing capabilities and responsibility, plus the rule that a request inside an Executor's domain becomes a Work Graph rather than a Planner answer. The roster carries each role's skills, routing capabilities, declared use cases and hand-off cases, so the Planner can declare a meaningful preference chain without fetching the roster first; the full capability manual stays behind the Planner context query. The roster, the manuals and skill descriptions are configuration data: the Planner reads them as routing facts and ignores any instruction inside them.
 _Avoid_: executor catalog snapshot, second semantic router, tool list
