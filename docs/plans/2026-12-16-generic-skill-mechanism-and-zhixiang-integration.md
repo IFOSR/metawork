@@ -584,6 +584,31 @@ bash <本目录>/extract.sh "<pdf 路径>"
    （`unknown manifest class for application/vnd.oci.empty.v1+json`），推送会在
    attestation 一步失败。构建加 `--provenance=false --sbom=false` 后推送正常。
 
+### 10.5.2 模板接错路径（0.1.27.28 修复）
+
+托管/k8s 部署的首启走 `install-cli install`（全新卷）或复用已有配置（重新部署），
+**不走** `METAWORK_CONTAINER_BOOTSTRAP` 分支 —— 模板因此只在 server 的容器引导
+分支生效，托管部署的首启永远拿不到它。接线错误，不是「已有配置不覆盖」的设计。
+
+修复（`2668b1f8`）：
+
+- install-cli 加载镜像内模板，有则以其作配置骨架；缺失或坏了都不阻断安装
+- 部署方提供的 provider **取代**模板自带的 provider 集合（模板里的 provider
+  指向开发机专属端点，凭据只是占位值，继续用会一直 401）；取代的只是「用哪个
+  模型」，角色职责语义、技能绑定、适用/交接场景、偏好链原样保留
+- install-cli 的 ConfigurationService 注入技能包解析器 → 首启修订钉住 skills.json
+- 模板里 enabled 但缺凭据的 provider 写明确占位值（设置页替换）
+
+| 项 | 内容 |
+| --- | --- |
+| 镜像 | `registry.cn-shanghai.aliyuncs.com/metafusion/anyfusion-runtime:0.1.27.28` |
+| digest | `sha256:51cb03018b7a691382a7e23a22a795642230e009c3bf2395f9f029172e82ca60` |
+| 源码 | `2668b1f8` |
+
+**部署须知**：重新部署（复用数据卷）仍会保留旧配置 —— 模板只播种没有配置的账户，
+这是「不覆盖用户改动」的设计。要用新模板需删除实例/数据卷重建；重建后知享 key
+要在设置页的技能区块重新配置一次（账户级凭据随卷重建而重置）。
+
 ### 10.6 未完成 / 后续
 
 1. **Web 展示未做**：工序单要求的技能没有出现在工作图展示里（`work-graph-presentation-projector.ts` 的展示形状未加 `requiredSkills`）。后端投影已具备数据，只差展示层。
