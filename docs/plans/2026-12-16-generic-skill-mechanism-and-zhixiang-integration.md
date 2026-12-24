@@ -562,6 +562,28 @@ bash <本目录>/extract.sh "<pdf 路径>"
 
 另外查证了两处**不是**问题：候选指纹（`candidateSetFingerprint`）与路由输入哈希（`routeInputHash`）都只取 4 个字段，不含新增的 `skills` / `requiredSkills` —— 不会因为新增字段导致 Kernel 重算不一致而回退到确定性默认。
 
+### 10.5.1 生产镜像（0.1.27.27）
+
+| 项 | 内容 |
+| --- | --- |
+| 镜像 | `registry.cn-shanghai.aliyuncs.com/metafusion/anyfusion-runtime:0.1.27.27` |
+| digest | `sha256:ab1610b627b1e1e6e5ada96df89bf16d63cd31caad99cce2c989eb16c564a8a9`（2.72GB） |
+| 源码 | `84b41b12`（功能分支 `local/container-deploy-integration-squashed`） |
+| 构建机 | 192.168.0.100（Docker） |
+| 镜像内容核对 | `dist/templates/default-instance/`（默认配置模板 v1）在镜像内 ✓；`dist/skills/zhixiang-knowledge` ✓；schema 70 迁移链、派发排序、路由简报、完成标记补全、执行层技能校验（`skill_package_unavailable`）均在镜像内 ✓ |
+
+**构建机的两处环境适配**（不入库）：
+
+1. 直连 `registry-1.docker.io` 被拒（connection refused / i/o timeout），构建起不来。
+   绕法：把 `# syntax=docker/dockerfile:1.7` 的 frontend 与 `docker:27-cli` 基础镜像
+   经可达镜像源拉到本地再改回官方 tag：
+   `docker pull docker.m.daocloud.io/docker/dockerfile:1.7 && docker tag ... docker.io/docker/dockerfile:1.7`；
+   `docker:27-cli` 经 `docker.1panel.live` 拉取（daocloud 对它 denied）。
+   `node:22.19.0-bookworm-slim` 本机已有。
+2. 阿里云 registry **不接受 BuildKit 的 attestation manifest**
+   （`unknown manifest class for application/vnd.oci.empty.v1+json`），推送会在
+   attestation 一步失败。构建加 `--provenance=false --sbom=false` 后推送正常。
+
 ### 10.6 未完成 / 后续
 
 1. **Web 展示未做**：工序单要求的技能没有出现在工作图展示里（`work-graph-presentation-projector.ts` 的展示形状未加 `requiredSkills`）。后端投影已具备数据，只差展示层。
