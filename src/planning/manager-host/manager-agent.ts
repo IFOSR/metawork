@@ -501,12 +501,19 @@ function fieldNames(value: unknown): string[] {
  */
 export function describeUpstreamFailure(detail: string): string {
   const text = detail.replace(/\s+/gu, ' ').trim();
-  if (!/\b401\b|unauthori[sz]ed|invalid api key|authentication_error|令牌已过期|验证不正确/i.test(text)) {
-    return text.slice(0, 300);
+  // 凭据无效/过期（401）：新实例的模板只带占位凭据，用户要在设置页填真 key。
+  if (/\b401\b|unauthori[sz]ed|invalid api key|authentication_error|令牌已过期|验证不正确/i.test(text)) {
+    return `${text.slice(0, 200)} — 上游拒绝了凭据：Planner 绑定的 Provider 没有可用密钥`
+      + '（新实例的默认配置模板只带占位凭据）。请在设置页配置该 Provider 的 API Key，'
+      + '或把角色改绑到已配置凭据的 Provider。';
   }
-  return `${text.slice(0, 200)} — 上游拒绝了凭据：Planner 绑定的 Provider 没有可用密钥`
-    + '（新实例的默认配置模板只带占位凭据）。请在设置页配置该 Provider 的 API Key，'
-    + '或把角色改绑到已配置凭据的 Provider。';
+  // 账户被拒（403）：欠费、额度耗尽或无权限 —— 凭据是对的，账户状态不对。
+  if (/\b403\b|forbidden|permission_error|access forbidden|insufficient|overdue|quota|billing/i.test(text)) {
+    return `${text.slice(0, 200)} — 上游拒绝了这次调用：模型账户被拒（欠费、额度耗尽或无权限）。`
+      + '凭据本身没问题，要修的是账户状态或该凭据的额度：托管实例的模型凭据由官方服务的 '
+      + 'MODEL_API_KEY 注入，请检查那个智谱账户的余额与套餐。';
+  }
+  return text.slice(0, 300);
 }
 
 /** Extracts a bounded, secret-free reason from a failed assistant message. */

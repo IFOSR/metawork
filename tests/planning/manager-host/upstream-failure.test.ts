@@ -12,6 +12,17 @@ describe('upstream failure translation', () => {
     expect(translated).toContain('401');
   });
 
+  it('names an account-level rejection instead of a credential problem', () => {
+    const translated = describeUpstreamFailure(
+      '403: {"message":"Access forbidden: account overdue, please check your unpaid order",'
+      + '"type":"permission_error","code":"forbidden"}',
+    );
+    // 403 是账户被拒（欠费/额度），不是"没填 key" —— 指向要修的地方不同。
+    expect(translated).toContain('欠费');
+    expect(translated).toContain('MODEL_API_KEY');
+    expect(translated).not.toContain('设置页配置该 Provider 的 API Key');
+  });
+
   it('leaves unrelated failures alone', () => {
     const raw = 'rate limit exceeded, retry later';
     expect(describeUpstreamFailure(raw)).toBe(raw);
