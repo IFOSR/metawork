@@ -35,3 +35,6 @@ dist-release-local/
 .idea/
 .zcode/
 tmp_gold/
+
+# 默认配置模板的**含密钥**生成产物：随发布镜像分发，不入库
+templates/default-instance/seeded/

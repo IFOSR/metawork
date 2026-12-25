@@ -1089,13 +1089,6 @@ function sandboxDeploymentManifest(row, name) {
               { name: 'METAWORK_OFFICIAL_SERVER_URL', value: env.RUNTIME_OFFICIAL_SERVER_URL || 'https://metawork.nexusfusionai.com' },
               // 渲染 Planner/Codex/Pi 配置模板必须非空；占位即可（镜像内不含真实 Provider）。
               { name: 'OPENAI_BASE_URL', value: env.RUNTIME_OPENAI_BASE_URL || 'https://api.deepseek.com' },
-              // 沙盒 Runtime 的模型凭据由部署方注入（官方服务持有的模型凭据）：
-              // 沙盒启动后写进自己的凭据库并把角色绑到该模型，新实例因此不必
-              // 先配置 Provider 就能规划与执行。缺省不注入时沙盒回落到占位凭据，
-              // 用户可在设置页自行配置。
-              ...(env.MODEL_BASE_URL ? [{ name: 'METAWORK_PROVIDER_URL', value: env.MODEL_BASE_URL }] : []),
-              ...(env.MODEL_API_KEY ? [{ name: 'METAWORK_PROVIDER_KEY', value: env.MODEL_API_KEY }] : []),
-              ...(env.MODEL_ID ? [{ name: 'METAWORK_PROVIDER_MODEL', value: env.MODEL_ID }] : []),
               // 用户可选工作目录的根：限制在它之下选择/新建工作目录（未配置则不限制）。
               ...(workspaceRoot ? [{ name: 'METAWORK_WORKSPACE_ROOT', value: workspaceRoot }] : []),
               // 容器直跑镜像（见 ADR-0056）：全新 PVC 无 active 配置时，server 启动

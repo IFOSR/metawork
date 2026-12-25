@@ -52,7 +52,6 @@ import {
   loadDefaultConfigurationTemplate,
   seedDefaultConfigurationTemplate,
 } from '../configuration/default-template.js';
-import { readDeploymentProviderBinding } from '../configuration/deployment-provider.js';
 import { createConfigurationRevisionId } from '../configuration/revision-id.js';
 import { AgentRuntimeRenderer } from '../configuration/agent-runtime-renderer.js';
 import {
@@ -797,16 +796,14 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
             defaultConfigurationTemplateRoot(applicationRoot),
           );
           if (template) {
-            // 部署环境注入的模型（托管实例由官方服务注入）：有则取代模板的模型
-            // 绑定并写进凭据库 —— 新实例不需要用户先配置 Provider。
-            const deploymentProvider = readDeploymentProviderBinding();
-            const result = await seedDefaultConfigurationTemplate(bootstrapService, template,
-              deploymentProvider
-                ? {
-                  binding: deploymentProvider,
-                  secretStore: createProductionSecretStore({ credentialsFile: paths.credentials }),
-                }
-                : undefined);
+            // 模板自带当前环境的模型凭据（由构建机的当前环境生成，随镜像分发）：
+            // 写进实例自己的凭据库 → provider 立刻可用，新实例不需要用户先
+            // 配置 Provider（除了技能自己的 key —— 账户级，按用户填）。
+            const result = await seedDefaultConfigurationTemplate(
+              bootstrapService,
+              template,
+              createProductionSecretStore({ credentialsFile: paths.credentials }),
+            );
             console.log(
               `[bootstrap] 已写入默认配置模板 v${result.version}：${result.revisionId}`
               + (template.meta.sourceRevision ? `（导出自 ${template.meta.sourceRevision}）` : ''),

@@ -3,10 +3,6 @@ import { join } from 'node:path';
 import { load } from 'js-yaml';
 import type { ConfigurationService } from './configuration-service.js';
 import type { SecretStore } from './secret-store.js';
-import {
-  applyDeploymentProviderBinding,
-  type DeploymentProviderBinding,
-} from './deployment-provider.js';
 import { parseAnyFusionConfigurationV2 } from './schema.js';
 import type { AnyFusionConfigurationV2 } from './types.js';
 
@@ -37,6 +33,14 @@ export interface DefaultConfigurationTemplateMeta {
 export interface DefaultConfigurationTemplate {
   config: AnyFusionConfigurationV2;
   meta: DefaultConfigurationTemplateMeta;
+  /**
+   * 模板自带的模型凭据（provider 引用 → 密钥值）。
+   *
+   * 模板由当前环境的生效配置与凭据生成（scripts/prepare-default-template.mjs），
+   * 凭据随模板走：实例启动即用，除了技能自己的 key（账户级、按用户填）不需要
+   * 任何配置。含凭据的生成产物不入库，只进发布镜像。
+   */
+  credentials?: Record<string, string>;
 }
 
 /** 模板在发布产物里的位置（与内置 Skill 包同一约定：随产物分发，不依赖源码树）。 */
@@ -51,20 +55,47 @@ export function defaultConfigurationTemplateRoot(applicationRoot: string): strin
 export async function loadDefaultConfigurationTemplate(
   root: string,
 ): Promise<DefaultConfigurationTemplate | null> {
+  // seeded/ 是含凭据的那份（由当前环境生成，优先用）；根目录是骨架（无凭据）。
+  const seededRoot = join(root, 'seeded');
+  const configRoot = await firstReadable([seededRoot, root]);
+  if (!configRoot) return null;
   let raw: string;
   try {
-    raw = await readFile(join(root, 'config.yaml'), 'utf8');
+    raw = await readFile(join(configRoot, 'config.yaml'), 'utf8');
   } catch {
     return null;
   }
   let meta: DefaultConfigurationTemplateMeta;
   try {
-    meta = JSON.parse(await readFile(join(root, 'template.json'), 'utf8')) as DefaultConfigurationTemplateMeta;
+    meta = JSON.parse(await readFile(join(configRoot, 'template.json'), 'utf8')) as DefaultConfigurationTemplateMeta;
   } catch {
     meta = { version: 1 };
   }
   const config = parseAnyFusionConfigurationV2(load(raw));
-  return { config, meta };
+  let credentials: Record<string, string> | undefined;
+  try {
+    const parsed = JSON.parse(await readFile(join(configRoot, 'credentials.json'), 'utf8')) as {
+      providers?: Record<string, string>;
+    };
+    if (parsed.providers && Object.keys(parsed.providers).length > 0) {
+      credentials = { ...parsed.providers };
+    }
+  } catch {
+    credentials = undefined;
+  }
+  return { config, meta, ...(credentials ? { credentials } : {}) };
+}
+
+async function firstReadable(roots: readonly string[]): Promise<string | null> {
+  for (const root of roots) {
+    try {
+      await readFile(join(root, 'config.yaml'), 'utf8');
+      return root;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 /**
@@ -79,21 +110,20 @@ export async function loadDefaultConfigurationTemplate(
 export async function seedDefaultConfigurationTemplate(
   service: ConfigurationService,
   template: DefaultConfigurationTemplate,
-  /** 部署环境注入的模型凭据：有则取代模板的模型绑定，角色语义照旧。 */
-  deploymentProvider?: {
-    readonly binding: DeploymentProviderBinding;
-    readonly secretStore: SecretStore;
-  },
+  /** 模板自带的凭据写入这里（机器级凭据库：provider 的 apiKeyRef 解析到它）。 */
+  credentialStore?: SecretStore,
 ): Promise<{ revisionId: string; version: number }> {
-  let config = template.config;
-  if (deploymentProvider) {
-    const applied = await applyDeploymentProviderBinding({
-      binding: deploymentProvider.binding,
-      config,
-      secretStore: deploymentProvider.secretStore,
-      apiKeyRef: providerSlotForDeployment(config, deploymentProvider.binding),
-    });
-    config = applied.config;
+  const config = template.config;
+  if (template.credentials && credentialStore) {
+    // 模板自带凭据 → 直接写进实例的凭据库，provider 立刻可用（不需要用户先
+    // 配置 Provider）。已经存在且非空的凭据不覆盖。
+    for (const [providerRef, value] of Object.entries(template.credentials)) {
+      const reference = `file-secret:anyfusion/providers/${providerRef}` as `file-secret:${string}`;
+      let existing: string | null = null;
+      try { existing = await credentialStore.get(reference); } catch { existing = null; }
+      if (existing !== null && existing.trim().length > 0) continue;
+      await credentialStore.put(reference, value);
+    }
   }
   const draft = service.createDraft(config, null);
   const validation = service.validateDraft(draft.revisionId);
@@ -115,17 +145,6 @@ export async function seedDefaultConfigurationTemplate(
     throw new Error(`default configuration template activation failed: ${detail}`);
   }
   return { revisionId: draft.revisionId, version: template.meta.version };
-}
-
-/** 部署环境的模型写进哪个凭据槽位：优先复用模板里同 baseUrl 的 Provider。 */
-function providerSlotForDeployment(
-  config: AnyFusionConfigurationV2,
-  binding: DeploymentProviderBinding,
-): string {
-  const matched = Object.entries(config.providers)
-    .find(([, provider]) => provider.baseUrl.replace(/\/+$/u, '') === binding.baseUrl.replace(/\/+$/u, ''));
-  if (matched) return matched[1].apiKeyRef;
-  return 'file-secret:anyfusion/providers/deployment-provider';
 }
 
 /**
