@@ -52,6 +52,7 @@ import {
   loadDefaultConfigurationTemplate,
   seedDefaultConfigurationTemplate,
 } from '../configuration/default-template.js';
+import { readDeploymentProviderBinding } from '../configuration/deployment-provider.js';
 import { createConfigurationRevisionId } from '../configuration/revision-id.js';
 import { AgentRuntimeRenderer } from '../configuration/agent-runtime-renderer.js';
 import {
@@ -796,7 +797,16 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
             defaultConfigurationTemplateRoot(applicationRoot),
           );
           if (template) {
-            const result = await seedDefaultConfigurationTemplate(bootstrapService, template);
+            // 部署环境注入的模型（托管实例由官方服务注入）：有则取代模板的模型
+            // 绑定并写进凭据库 —— 新实例不需要用户先配置 Provider。
+            const deploymentProvider = readDeploymentProviderBinding();
+            const result = await seedDefaultConfigurationTemplate(bootstrapService, template,
+              deploymentProvider
+                ? {
+                  binding: deploymentProvider,
+                  secretStore: createProductionSecretStore({ credentialsFile: paths.credentials }),
+                }
+                : undefined);
             console.log(
               `[bootstrap] 已写入默认配置模板 v${result.version}：${result.revisionId}`
               + (template.meta.sourceRevision ? `（导出自 ${template.meta.sourceRevision}）` : ''),

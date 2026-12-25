@@ -2,6 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import type { ConfigurationService } from './configuration-service.js';
+import type { SecretStore } from './secret-store.js';
+import {
+  applyDeploymentProviderBinding,
+  type DeploymentProviderBinding,
+} from './deployment-provider.js';
 import { parseAnyFusionConfigurationV2 } from './schema.js';
 import type { AnyFusionConfigurationV2 } from './types.js';
 
@@ -74,8 +79,23 @@ export async function loadDefaultConfigurationTemplate(
 export async function seedDefaultConfigurationTemplate(
   service: ConfigurationService,
   template: DefaultConfigurationTemplate,
+  /** 部署环境注入的模型凭据：有则取代模板的模型绑定，角色语义照旧。 */
+  deploymentProvider?: {
+    readonly binding: DeploymentProviderBinding;
+    readonly secretStore: SecretStore;
+  },
 ): Promise<{ revisionId: string; version: number }> {
-  const draft = service.createDraft(template.config, null);
+  let config = template.config;
+  if (deploymentProvider) {
+    const applied = await applyDeploymentProviderBinding({
+      binding: deploymentProvider.binding,
+      config,
+      secretStore: deploymentProvider.secretStore,
+      apiKeyRef: providerSlotForDeployment(config, deploymentProvider.binding),
+    });
+    config = applied.config;
+  }
+  const draft = service.createDraft(config, null);
   const validation = service.validateDraft(draft.revisionId);
   if (!validation.ok) {
     throw new Error(
@@ -95,6 +115,17 @@ export async function seedDefaultConfigurationTemplate(
     throw new Error(`default configuration template activation failed: ${detail}`);
   }
   return { revisionId: draft.revisionId, version: template.meta.version };
+}
+
+/** 部署环境的模型写进哪个凭据槽位：优先复用模板里同 baseUrl 的 Provider。 */
+function providerSlotForDeployment(
+  config: AnyFusionConfigurationV2,
+  binding: DeploymentProviderBinding,
+): string {
+  const matched = Object.entries(config.providers)
+    .find(([, provider]) => provider.baseUrl.replace(/\/+$/u, '') === binding.baseUrl.replace(/\/+$/u, ''));
+  if (matched) return matched[1].apiKeyRef;
+  return 'file-secret:anyfusion/providers/deployment-provider';
 }
 
 /**
