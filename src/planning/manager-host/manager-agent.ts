@@ -325,7 +325,7 @@ export class ManagerAgent {
         throw new ManagerHostError(
           'manager_invalid_output',
           detail
-            ? `manager turn produced no proposal: ${detail}`
+            ? `manager turn produced no proposal: ${describeUpstreamFailure(detail)}`
             : 'manager turn produced no proposal',
         );
       }
@@ -490,6 +490,23 @@ function snapshotTopLevelWorkspaceEntries(workspaceRoot: string): string | null 
 function fieldNames(value: unknown): string[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
   return Object.keys(value as Record<string, unknown>).slice(0, 24);
+}
+
+/**
+ * 把上游失败翻译成可执行的提示。
+ *
+ * 模型侧的失败原文只有 Provider 的错误体（"401: {\"code\":\"401\",...}"），
+ * 用户看不出该做什么。凭据类失败尤其要说明：它不是模型能力问题，也不是任务
+ * 内容问题，而是「这个 Provider 还没有可用凭据」。
+ */
+export function describeUpstreamFailure(detail: string): string {
+  const text = detail.replace(/\s+/gu, ' ').trim();
+  if (!/\b401\b|unauthori[sz]ed|invalid api key|authentication_error|令牌已过期|验证不正确/i.test(text)) {
+    return text.slice(0, 300);
+  }
+  return `${text.slice(0, 200)} — 上游拒绝了凭据：Planner 绑定的 Provider 没有可用密钥`
+    + '（新实例的默认配置模板只带占位凭据）。请在设置页配置该 Provider 的 API Key，'
+    + '或把角色改绑到已配置凭据的 Provider。';
 }
 
 /** Extracts a bounded, secret-free reason from a failed assistant message. */

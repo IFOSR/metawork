@@ -832,6 +832,12 @@ export async function main(cliCommand = parseCliArgs(process.argv.slice(2))) {
     });
     if (healed.length > 0) {
       console.log(`[bootstrap] 占位凭据已自愈：${healed.join(', ')}`);
+      // 占位凭据只能换来上游 401：规划回合会以「模型凭据未配置」失败。
+      // 明确说出下一步，别让运维在 401 里猜。
+      console.log(
+        '[bootstrap] 这些 Provider 只有占位凭据：请在设置页填入真实 API Key，'
+        + '并把角色绑定到已配置凭据的 Provider，否则规划回合会以 401 失败。',
+      );
     }
   }
   // The legacy Markdown preview server served copies under the internal

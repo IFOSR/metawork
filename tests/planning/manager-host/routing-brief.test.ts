@@ -54,3 +54,4 @@ describe('Manager routing brief budget', () => {
     expect(renderRoutingBrief([])).toEqual([]);
   });
 });
+
