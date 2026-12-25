@@ -635,6 +635,28 @@ bash <本目录>/extract.sh "<pdf 路径>"
 模型凭据进槽位 → 角色绑到 custom-model-1-1 → 用户**只填知享 key** → 提问 →
 派发知享助理 → 知识库检索命中 → 带原文与来源的答案。
 
+### 10.5.4 模板直接取当前环境配置，含凭据（0.1.27.32 + official-server 1.5.28）
+
+最终形态（简化）：**模板 = 当前环境正在生效的那份配置 + 当前环境的模型凭据**。
+
+- `scripts/prepare-default-template.mjs` 从当前环境的 active 配置 + credentials.json
+  生成 `templates/default-instance/seeded/`（含凭据），随发布镜像分发；**不入库**
+  （gitignore），仓库里留不含密钥的骨架，换环境时重新生成
+- 播种时把模板自带的 provider 凭据写进实例自己的凭据库（已有非空凭据不覆盖）
+  → provider 立刻可用，**新实例除技能 key 外不需要任何配置**
+- 撤回部署环境注入（官方服务把 MODEL_API_KEY 注入实例）：它会覆盖模板自带的凭据，
+  而那把 key 的智谱账户已欠费（403 account overdue），注入反而坏事
+- 官方服务 1.5.27 含注入逻辑，**生产不可用**；1.5.28 是撤回后的版本
+
+| 镜像 | digest |
+| --- | --- |
+| `registry.cn-shanghai.aliyuncs.com/metafusion/anyfusion-runtime:0.1.27.32` | `sha256:1443eef59f0732ff8b62e0428262d1d59ff86859117d1d50544d2db93714a63a` |
+| `registry.cn-shanghai.aliyuncs.com/metafusion/official-server:1.5.28` | `sha256:6c2acd1aea10b575142e26a64a9624c35a2be04c45e0aef8663837e554bfe734` |
+
+真机验证（用**镜像里的 dist** 起全新实例，无机器级 credentials.json）：模板播种 v2
+→ 凭据自动写入（custom-model-1 49 字）→ 用户只填知享 key → 提问 → 派发知享助理
+→ 知识库检索 → 带来源的答案。
+
 ### 10.6 未完成 / 后续
 
 1. **Web 展示未做**：工序单要求的技能没有出现在工作图展示里（`work-graph-presentation-projector.ts` 的展示形状未加 `requiredSkills`）。后端投影已具备数据，只差展示层。

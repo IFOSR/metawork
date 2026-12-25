@@ -33,6 +33,18 @@ const seededRoot = join(sourceRoot, 'seeded');
 const destinationRoot = resolve('dist/templates/default-instance');
 
 async function main() {
+  // 已经生成的（含凭据）优先：构建上下文里带着它，容器内的 npm run build 直接
+  // 打包它 —— 构建容器内没有宿主机的当前环境配置，只能靠这一步带进去。
+  if (existsSync(join(seededRoot, 'config.yaml')) && existsSync(join(seededRoot, 'credentials.json'))) {
+    await mkdir(destinationRoot, { recursive: true });
+    await cp(seededRoot, join(destinationRoot, 'seeded'), { recursive: true });
+    for (const file of ['config.yaml', 'template.json']) {
+      const from = join(sourceRoot, file);
+      if (existsSync(from)) await cp(from, join(destinationRoot, file));
+    }
+    console.log('Prepared default configuration template (with credentials) from', seededRoot);
+    return;
+  }
   if (!existsSync(activeConfig)) {
     // 没有当前环境配置（例如 CI 里构建）：只打包骨架，模板不带凭据。
     console.log('No active configuration found; packaging the template skeleton only.');
