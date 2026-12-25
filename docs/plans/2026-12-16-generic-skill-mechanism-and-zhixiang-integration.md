@@ -609,6 +609,32 @@ bash <本目录>/extract.sh "<pdf 路径>"
 这是「不覆盖用户改动」的设计。要用新模板需删除实例/数据卷重建；重建后知享 key
 要在设置页的技能区块重新配置一次（账户级凭据随卷重建而重置）。
 
+### 10.5.3 模板含凭据的安全形态（0.1.27.29 + official-server 1.5.27）
+
+要求是「模板含所有（含凭据），新实例只填技能的 key」。密钥不能进模板：模板会进
+发布镜像、进仓库，随之分发。所以安全的形态是**模板声明用哪个槽位，部署环境把
+凭据注入那个槽位**：
+
+- 部署环境注入模型凭据（`METAWORK_PROVIDER_URL/KEY/MODEL`，与 install-cli
+  既有的 provider 环境变量同名）：实例启动时写进自己的凭据库，并把**所有角色**
+  的模型绑定改指到该模型
+- 为什么连模型绑定一起改：模板的模型绑定指向开发机专属端点（智谱公网 + 内网
+  Qwen/JEV），部署环境里那些端点不可达、凭据也只是占位值。只补密钥仍不可用。
+  改的只是「用哪个模型」，角色的职责语义、技能绑定、适用/交接场景原样保留
+- 复用模板里同 provider、同 modelId 的模型条目：同名模型会渲染成两条（Pi 的
+  `models.json` 里 `provider.models` 出现重复 id），Executor 运行时绑定校验要求
+  "selected Model must exist exactly once"，直接失败
+- 官方服务把模型凭据以 `METAWORK_PROVIDER_*` 注入实例 Deployment
+
+| 镜像 | digest | 源码 |
+| --- | --- | --- |
+| `registry.cn-shanghai.aliyuncs.com/metafusion/anyfusion-runtime:0.1.27.29` | `sha256:1c595955b8bd2f5304760c0125f8e80bb1093a86c2ed7e0465cc95eeae0934e3` | `76ce0e51` |
+| `registry.cn-shanghai.aliyuncs.com/metafusion/official-server:1.5.27` | `sha256:0147cace7aaaac4ae3fac4d564282c47bcebb10b344ca58cd26f512eb39b2d7d` | `76ce0e51` |
+
+真机验证（全新实例，无机器级 credentials.json，只注入模型凭据）：模板播种 →
+模型凭据进槽位 → 角色绑到 custom-model-1-1 → 用户**只填知享 key** → 提问 →
+派发知享助理 → 知识库检索命中 → 带原文与来源的答案。
+
 ### 10.6 未完成 / 后续
 
 1. **Web 展示未做**：工序单要求的技能没有出现在工作图展示里（`work-graph-presentation-projector.ts` 的展示形状未加 `requiredSkills`）。后端投影已具备数据，只差展示层。
