@@ -177,6 +177,7 @@ export class LocalCliExecutorAdapter implements ExecutorAdapter {
         bindingFingerprint: this.runtimeBinding.bindingFingerprint,
         attemptsRoot: this.attemptsRoot,
         environment: this.runtimeBinding.environment ?? {},
+        runtimeSettings: this.runtimeBinding.manifest?.runtimeConfiguration?.settings,
         evidenceToolsAvailable: Boolean(input.context.evidenceTools.binding),
         providerRef: this.authorizedBinding.providerRef,
         modelId: this.modelId,
@@ -466,6 +467,7 @@ export class LocalCliExecutorAdapter implements ExecutorAdapter {
         bindingFingerprint: this.runtimeBinding.bindingFingerprint,
         attemptsRoot: this.attemptsRoot,
         environment: this.runtimeBinding.environment ?? {},
+        runtimeSettings: this.runtimeBinding.manifest?.runtimeConfiguration?.settings,
         providerRef: this.authorizedBinding.providerRef,
         modelId: this.modelId,
       });

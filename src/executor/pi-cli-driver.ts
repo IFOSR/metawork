@@ -130,7 +130,7 @@ export class PiCliDriver implements HarnessDriver {
       },
       homeDirectories: ['.pi/agent/sessions'],
     });
-    await this.seedProviderConfig(homePath, input.revisionId, input);
+    await this.seedProviderConfig(homePath, input);
     const extensionsPath = join(homePath, '.pi', 'agent', 'extensions');
     await mkdir(extensionsPath, { recursive: true, mode: 0o700 });
     await writeFile(join(extensionsPath, 'metawork-provider-options.ts'),
@@ -364,11 +364,8 @@ export class PiCliDriver implements HarnessDriver {
     return null;
   }
 
-  private async seedProviderConfig(
-    homePath: string,
-    revisionId: string,
-    binding?: { providerRef?: string; modelId?: string },
-  ): Promise<void> {
+  private async seedProviderConfig(homePath: string, binding: RuntimeHomeInput): Promise<void> {
+    const { revisionId } = binding;
     const revisionHome = this.generatedRuntimeRoot
       ? resolveRevisionRuntimeHome(this.generatedRuntimeRoot, revisionId, 'pi-home')
       : undefined;
@@ -392,19 +389,18 @@ export class PiCliDriver implements HarnessDriver {
       const target = join(targetDir, fileName);
       await writeFileWithRetry(target, await readFile(source, 'utf8'));
     }
-		// The attempt binding overrides the generation-wide template defaults: the
-		// vendored CLI resolves the session model from `enabledModels` (scoped
-		// models take priority over env-based fallbacks) and falls back to
-		// `defaultProvider`/`defaultModel`. The manifest hash side seeds the
-		// same three keys (agent-runtime-renderer executorRuntimeFileHashes).
-		if (binding?.providerRef && binding?.modelId) {
-			const settingsPath = join(targetDir, 'settings.json');
-			const settings = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<string, unknown>;
-			settings.defaultProvider = binding.providerRef;
-			settings.defaultModel = binding.modelId;
-			settings.enabledModels = [`${binding.providerRef}/${binding.modelId}`];
-			await writeFileWithRetry(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
-		}
+    // Only override model-specific keys. The verifier still checks shared settings
+    // against the revision manifest before the isolated process can start.
+    if (binding.providerRef && binding.modelId) {
+      const settingsPath = join(targetDir, 'settings.json');
+      const settings = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<string, unknown>;
+      settings.defaultProvider = binding.providerRef;
+      settings.defaultModel = binding.modelId;
+      settings.enabledModels = [`${binding.providerRef}/${binding.modelId}`];
+      const level = binding.runtimeSettings?.defaultThinkingLevel;
+      if (typeof level === 'string') settings.defaultThinkingLevel = level;
+      await writeFileWithRetry(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+    }
 		// Debug capture escape hatch (METACLAW_DEBUG_BASE_URL_OVERRIDE): redirect
 		// the provider baseUrl to a local capture/forwarding proxy. Pairs with
 		// verifyExecutorRuntimeHome's matching models.json hash skip.

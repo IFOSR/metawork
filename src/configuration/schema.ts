@@ -7,6 +7,7 @@ import {
 } from '../routing/types.js';
 import {
   HARNESS_DRIVER_IDS,
+  MODEL_REASONING_LEVELS,
   type AnyFusionConfigurationV2,
 } from './types.js';
 import { HARNESS_DRIVER_CATALOG } from './harness-driver-catalog.js';
@@ -204,7 +205,7 @@ const ModelProfileSchema = z.object({
     'Model capability',
     16,
   ),
-  reasoning: z.enum(['disabled', 'low', 'medium', 'high']),
+  reasoning: z.enum(MODEL_REASONING_LEVELS),
   routingNotes: z.object({
     summary: NonEmptyTextSchema.optional(),
     strengths: uniqueArray(NonEmptyTextSchema, 'model strength', 32).default([]),

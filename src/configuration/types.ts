@@ -31,7 +31,8 @@ export type ModelCapability =
   | 'tools'
   | 'vision';
 
-export type ModelReasoningLevel = 'disabled' | 'low' | 'medium' | 'high';
+export const MODEL_REASONING_LEVELS = ['auto', 'disabled', 'low', 'medium', 'high', 'xhigh'] as const;
+export type ModelReasoningLevel = typeof MODEL_REASONING_LEVELS[number];
 
 export interface ModelRoutingNotes {
   summary?: string;

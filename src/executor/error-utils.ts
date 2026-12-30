@@ -31,6 +31,12 @@ const EXECUTOR_WARNING_PATTERNS = [
   /^WARNING:\s*failed to clean up stale arg0 temp dirs:/i,
 ];
 
+function isRejectedReasoningEffort(raw: string): boolean {
+  return /\b(?:400|BadRequestError)\b/iu.test(raw)
+    && (/\b(?:unexpected|unsupported|invalid)\s+(?:value\s*(?:for|:)\s*)?['"]?reasoning[_. ]effort\b/iu.test(raw)
+      || /\breasoning[_. ]effort\b['"]?\s+(?:is not supported|does not support|must be)\b/iu.test(raw));
+}
+
 export function formatExecutorError(raw?: string): string | undefined {
   if (!raw) return undefined;
 
@@ -39,6 +45,10 @@ export function formatExecutorError(raw?: string): string | undefined {
 
   if (isNullByteFailure(normalized)) {
     return '图片任务包含无效的二进制输入，请重新选择图片附件';
+  }
+
+  if (isRejectedReasoningEffort(normalized)) {
+    return '模型服务不支持当前推理等级';
   }
 
   if (isProviderQuotaFailure(normalized)) {
@@ -139,6 +149,13 @@ export function normalizeExecutorFailure(
   if (rawText && isNullByteFailure(rawText)) {
     return kernelFailure({ kind: 'configuration', scope: 'task', code: 'invalid_task_input', summary, ...passthrough });
   }
+  if (isRejectedReasoningEffort(rawText)) {
+    return kernelFailure({
+      kind: 'configuration', scope: 'attempt', code: 'unsupported_reasoning_effort',
+      summary, ...passthrough, retryable: false,
+      userAction: '请在「模型服务」中选择该模型支持的推理等级或「跟随服务端默认值」，保存并激活后重新提交任务。',
+    });
+  }
   if (rawText && isUpstreamResponseStreamInterrupted(rawText)) {
     return kernelFailure({
       kind: 'network',
@@ -237,7 +254,8 @@ function firstMeaningfulRawLine(raw: string): string | undefined {
 function providerFacts(raw: string): Pick<ControlFailure, 'provider'> {
   if (!raw) return {};
   const status = /\b(?:status\s+)?(4\d{2}|5\d{2})\b[^\n]*?(?:forbidden|unauthorized|too\s+many|payment|quota|balance|额度|余额)/iu.exec(raw)
-    ?? /\bstatus\s+(4\d{2}|5\d{2})\b/iu.exec(raw);
+    ?? /\bstatus\s+(4\d{2}|5\d{2})\b/iu.exec(raw)
+    ?? /^\s*(4\d{2}|5\d{2})\s*:\s*\{/mu.exec(raw);
   const requestId = /request\s+id[:\s]+([A-Za-z0-9_-]{6,})/iu.exec(raw);
   const provider = {
     ...(status?.[1] ? { httpStatus: Number(status[1]) } : {}),

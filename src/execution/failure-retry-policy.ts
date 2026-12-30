@@ -103,7 +103,10 @@ export function decideFailure(
       `任务资料在执行前变化或不可用，自动重新规划已用尽：${failure.code}`);
   }
   if (failure.kind === 'configuration' || failure.kind === 'adapter' || failure.kind === 'permission' || failure.kind === 'unknown' || failure.kind === 'stale' || failure.kind === 'cancelled') {
-    return decision(event, { type: 'block_work', taskId, subtaskId: subtask.id }, `${failure.kind} requires explicit recovery`);
+    const reason = failure.code === 'unsupported_reasoning_effort' && failure.userAction
+      ? failure.userAction
+      : `${failure.kind} requires explicit recovery`;
+    return decision(event, { type: 'block_work', taskId, subtaskId: subtask.id }, reason);
   }
   const retryable = ['network', 'timeout', 'infrastructure', 'heartbeat_lost'].includes(failure.kind);
   const bindingAttempts = new Set([

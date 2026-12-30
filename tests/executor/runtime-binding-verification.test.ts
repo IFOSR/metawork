@@ -7,6 +7,7 @@ import { AgentRuntimeRenderer, executorRuntimeConfiguration } from '../../src/co
 import type { AnyFusionConfigurationV2, RuntimePrivateConfigurationBinding } from '../../src/configuration/types.js';
 import { authorizedExecutorBindingFingerprint, type AuthorizedExecutorBinding } from '../../src/core/authorized-executor-binding.js';
 import { verifyExecutorRuntimeHome } from '../../src/executor/runtime-binding-verification.js';
+import { PiCliDriver } from '../../src/executor/pi-cli-driver.js';
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
@@ -43,16 +44,14 @@ async function fixture(driverId: 'pi-cli' | 'codex-cli', protocol: 'openai-compa
   const input = { runtimeBinding, authorizedBinding, driverId, modelId: 'chosen-model',
     homePath: join(root, 'revision', driverId === 'pi-cli' ? 'pi-home' : 'codex') };
   if (driverId === 'pi-cli') {
-    // Materialization seeds the authorized binding into the home settings
-    // (seedProviderConfig injects defaultProvider/defaultModel/enabledModels
-    // because the vendored fork rejects --provider/--model CLI flags); mirror
-    // that step before verification.
-    const settingsPath = join(input.homePath, '.pi', 'agent', 'settings.json');
-    const settings = JSON.parse(await readFile(settingsPath, 'utf8')) as Record<string, unknown>;
-    settings.defaultProvider = 'selected';
-    settings.defaultModel = 'chosen-model';
-    settings.enabledModels = ['selected/chosen-model'];
-    await writeFile(settingsPath, JSON.stringify(settings));
+    const driver = new PiCliDriver({ generatedRuntimeRoot: root });
+    const home = await driver.materializeHome({
+      attemptsRoot: join(root, 'attempts'), attemptId: 'attempt', agentClassId: authorizedBinding.agentClassRef,
+      revisionId: runtimeBinding.revisionId, bindingFingerprint: runtimeBinding.bindingFingerprint,
+      providerRef: authorizedBinding.providerRef, modelId: input.modelId, environment: {},
+      runtimeSettings: runtimeBinding.manifest?.runtimeConfiguration?.settings,
+    });
+    input.homePath = home.homePath;
   }
   async function edit(path: string, change: (value: any) => void) {
     const fullPath = join(input.homePath, path);
@@ -132,6 +131,12 @@ describe('effective Executor runtime configuration', () => {
   it('rejects changed Pi execution settings', async () => {
     const { input, edit } = await fixture('pi-cli');
     await edit('.pi/agent/settings.json', value => { value.enableSkillCommands = true; });
+    await expect(verifyExecutorRuntimeHome(input)).rejects.toThrow('execution settings');
+  });
+
+  it('rejects a substituted Pi thinking level before launch', async () => {
+    const { input, edit } = await fixture('pi-cli');
+    await edit('.pi/agent/settings.json', value => { value.defaultThinkingLevel = 'low'; });
     await expect(verifyExecutorRuntimeHome(input)).rejects.toThrow('execution settings');
   });
 

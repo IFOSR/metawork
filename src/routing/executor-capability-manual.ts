@@ -490,10 +490,12 @@ function translateSystemText(value: string): string {
 function translateTier(value: string | undefined): string {
   if (!value) return '未指定';
   return {
+    auto: '跟随服务端默认值',
     disabled: '关闭',
     low: '低',
     medium: '中',
     high: '高',
+    xhigh: '超高',
   }[value] ?? value;
 }
 

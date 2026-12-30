@@ -2,13 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AnyFusionConfigurationV2, ConfigurationSnapshot, ExecutorRuntimeConfiguration } from './types.js';
+import type {
+  AnyFusionConfigurationV2, ConfigurationSnapshot, ExecutorRuntimeConfiguration, ModelReasoningLevel,
+} from './types.js';
 import { buildExecutorCapabilityManual } from '../routing/executor-capability-manual.js';
 import { restoreWriteAccess } from '../utils/directory-pointer.js';
 
 type RuntimeRenderConfiguration = Pick<AnyFusionConfigurationV2, 'providers' | 'models' | 'agentClasses'>;
 
 const CURRENT_FILE = 'current';
+const SHARED_PI_SETTINGS = {
+  quietStartup: true,
+  defaultProjectTrust: 'always',
+  enableSkillCommands: false,
+};
 
 /**
  * Renders the revision-pinned agent runtime configuration under
@@ -85,8 +92,8 @@ export class AgentRuntimeRenderer {
     const agent = join(root, 'pi-home', '.pi', 'agent');
     await mkdir(agent, { recursive: true });
     await writeFile(join(agent, 'models.json'), `${JSON.stringify(buildModelsJson(config), null, 2)}\n`, 'utf8');
-    const { defaultProvider, defaultModel, enabledModels, ...sharedSettings } = buildSettingsJson(config, '');
-    await writeFile(join(agent, 'settings.json'), `${JSON.stringify(sharedSettings, null, 2)}\n`, 'utf8');
+    // The router can select different models for concurrent attempts on this revision.
+    await writeFile(join(agent, 'settings.json'), `${JSON.stringify(SHARED_PI_SETTINGS, null, 2)}\n`, 'utf8');
   }
 
 
@@ -145,20 +152,28 @@ function isKimiFamilyBaseUrl(baseUrl: string): boolean {
   return normalized.includes('api.kimi.com') || normalized.includes('api.moonshot.');
 }
 
-function buildPlannerModelEntry(
+function piThinkingLevel(reasoning: ModelReasoningLevel) {
+  // 'auto' leaves the provider in charge. Pi must not invent an effort for it.
+  return reasoning === 'auto' || reasoning === 'disabled' ? 'off' : reasoning;
+}
+
+function buildPiModelEntry(
   provider: AnyFusionConfigurationV2['providers'][string],
   model: AnyFusionConfigurationV2['models'][string],
 ): Record<string, unknown> {
+  const reasoning = piThinkingLevel(model.reasoning) !== 'off';
   const entry: Record<string, unknown> = {
     id: model.modelId,
-    reasoning: model.reasoning !== 'disabled',
+    reasoning,
+    // Pi clamps xhigh to high unless the model explicitly advertises this mapping.
+    ...(model.reasoning === 'xhigh' ? { thinkingLevelMap: { xhigh: 'xhigh' } } : {}),
     input: model.capabilities.includes('vision') ? ['text', 'image'] : ['text'],
   };
   // Pi auto-detects Z.ai/GLM's `thinking` protocol from the endpoint. An
   // explicit OpenAI `reasoning_effort` override breaks GLM tool-call turns.
   if (provider.protocol === 'openai-compatible' && !isZaiCompatibleBaseUrl(provider.baseUrl)) {
     const compat: Record<string, unknown> = {
-      supportsReasoningEffort: model.reasoning === 'high' || model.reasoning === 'medium',
+      supportsReasoningEffort: reasoning,
     };
     // Kimi 端点拒绝 `developer` 角色：显式关掉，压过上游的"按端点猜测"。
     if (isKimiFamilyBaseUrl(provider.baseUrl)) {
@@ -180,17 +195,27 @@ function apiKeyVariable(
     : `$${prefix}__${providerRef.toUpperCase().replace(/[^A-Z0-9_]/g, '_')}`;
 }
 
+function buildPiProvider(
+  ref: string,
+  provider: RuntimeRenderConfiguration['providers'][string],
+  count: number,
+) {
+  return {
+    baseUrl: provider.baseUrl,
+    api: provider.protocol === 'anthropic' ? 'anthropic-messages'
+      : provider.protocol === 'openai-responses' ? 'openai-responses' : 'openai-completions',
+    apiKey: apiKeyVariable(ref, count, provider.protocol),
+  };
+}
+
 export function buildModelsJson(config: RuntimeRenderConfiguration): Record<string, unknown> {
   const providers = enabledProviders(config);
   const providerEntries: Record<string, unknown> = {};
   for (const [ref, provider] of providers) {
     providerEntries[ref] = {
-      baseUrl: provider.baseUrl,
-      api: provider.protocol === 'anthropic' ? 'anthropic-messages'
-        : provider.protocol === 'openai-responses' ? 'openai-responses' : 'openai-completions',
-      apiKey: apiKeyVariable(ref, providers.length, provider.protocol),
+      ...buildPiProvider(ref, provider, providers.length),
       models: enabledModelsFor(config, ref)
-        .map(([, model]) => buildPlannerModelEntry(provider, model)),
+        .map(([, model]) => buildPiModelEntry(provider, model)),
     };
   }
   return { providers: providerEntries };
@@ -209,21 +234,14 @@ export function buildSettingsJson(config: RuntimeRenderConfiguration, agentClass
   const defaultModelRef = resolveModelRef(config, agentClassId);
   const defaultModel = defaultModelRef ? config.models[defaultModelRef] : null;
   const defaultProviderRef = defaultModel?.providerRef ?? providers[0]?.[0] ?? '';
-  const agentClass = config.agentClasses[agentClassId];
-  // Manager (planner) coordinates decomposition, routing and synthesis rather than
-  // deep single-node implementation; high reasoning routinely spends 100s+ rehearsing
-  // the full solution before emitting a DAG. Keep Executors at high while defaulting
-  // the Manager to medium.
-  const defaultThinkingLevel = agentClass?.kind === 'planner' || agentClassId === 'planner'
-    ? 'medium'
-    : 'high';
+  const planner = config.agentClasses[agentClassId]?.kind === 'planner' || agentClassId === 'planner';
+  const level = defaultModel ? piThinkingLevel(defaultModel.reasoning) : 'medium';
   return {
+    ...SHARED_PI_SETTINGS,
     defaultProvider: defaultProviderRef,
     defaultModel: defaultModel?.modelId ?? '',
-    quietStartup: true,
-    defaultProjectTrust: 'always',
-    enableSkillCommands: false,
-    defaultThinkingLevel,
+    // Keep the Manager's latency cap independent of the Executor's chosen model.
+    defaultThinkingLevel: planner && (level === 'high' || level === 'xhigh') ? 'medium' : level,
     enabledModels: providers.flatMap(([ref]) =>
       enabledModelsFor(config, ref).map(([, model]) => `${ref}/${model.modelId}`),
     ),
@@ -265,25 +283,19 @@ export function executorRuntimeConfiguration(
   modelId: string,
 ): ExecutorRuntimeConfiguration | undefined {
   if (driverId === 'pi-cli') {
-    const providers = buildModelsJson(config).providers as Record<string, Record<string, unknown>>;
-    const entry = providers[providerRef];
-    if (!entry) throw new Error('Authorized Pi Provider is missing from runtime configuration');
-    const { models, ...provider } = entry;
-    const model = (models as Record<string, unknown>[]).find(item => item.id === modelId);
-    if (!model) throw new Error('Authorized Pi Model is missing from runtime configuration');
-    const { defaultProvider, defaultModel, enabledModels, ...sharedSettings } = buildSettingsJson(config, '');
-    // 材质化时 seedProviderConfig 会按任务授权把 defaultProvider/defaultModel/
-    // enabledModels 注入执行器 home（vendored fork 的 CLI 拒绝 --provider/--model
-    // 客户端标志，模型选择必须落在 settings.json）。期望值必须镜像同一注入，
-    // 否则执行配置校验永远失败。
-    const settings = providerRef && modelId
-      ? {
-          ...sharedSettings,
-          defaultProvider: providerRef,
-          defaultModel: modelId,
-          enabledModels: [`${providerRef}/${modelId}`],
-        }
-      : sharedSettings;
+    const entry = config.providers[providerRef];
+    if (!entry?.enabled) throw new Error('Authorized Pi Provider is missing from runtime configuration');
+    const selected = enabledModelsFor(config, providerRef).find(([, model]) => model.modelId === modelId)?.[1];
+    if (!selected) throw new Error('Authorized Pi Model is missing from runtime configuration');
+    const provider = buildPiProvider(providerRef, entry, enabledProviders(config).length);
+    const model = buildPiModelEntry(entry, selected);
+    const settings = {
+      ...SHARED_PI_SETTINGS,
+      defaultProvider: providerRef,
+      defaultModel: modelId,
+      enabledModels: [`${providerRef}/${modelId}`],
+      defaultThinkingLevel: piThinkingLevel(selected.reasoning),
+    };
     return { provider, model, settings };
   }
 

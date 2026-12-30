@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimePrivateConfigurationBinding } from '../../src/configuration/types.js';
+import { preparePiReasoningFixture } from '../support/pi-reasoning-fixture.js';
+import { PiCliDriver } from '../../src/executor/pi-cli-driver.js';
 import { authorizedExecutorBindingFingerprint, type AuthorizedExecutorBinding } from '../../src/core/authorized-executor-binding.js';
 import { COMPLETION_MARKER_V3 } from '../../src/execution/completion-protocol.js';
 import type { ExecutorInput } from '../../src/executor/adapter.js';
@@ -13,12 +15,50 @@ import type {
 } from '../../src/executor/harness-driver.js';
 import {
   LocalCliExecutorAdapter,
+  type LocalCliChildProcessInput,
   SpawnLocalCliChildProcessRunner,
   type LocalCliChildProcessRunner,
 } from '../../src/executor/local-cli-executor-adapter.js';
 import { TOOL_STALL_FUSE_COUNT } from '../../src/executor/tool-stall-core.js';
 
 describe('LocalCliExecutorAdapter', () => {
+  it('binds the routed Pi model effort in normal and response-only homes without changing the template', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pi-effort-'));
+    try {
+      const { levels, resolve } = await preparePiReasoningFixture(root, 'https://example.test/v1');
+      const driver = new PiCliDriver({ generatedRuntimeRoot: root, webExtensionSourcePath: '',
+        probeCommand: async () => ({ code: 0, stdout: 'fixture', stderr: '' }) });
+      await Promise.all(levels.map(async modelRef => {
+        const { binding, runtime, modelId } = await resolve(modelRef);
+        const enabled = modelRef !== 'disabled' && modelRef !== 'auto';
+        expect(runtime.manifest?.runtimeConfiguration?.model).toMatchObject({
+          id: modelId, reasoning: enabled, compat: { supportsReasoningEffort: enabled },
+          ...(modelRef === 'xhigh' ? { thinkingLevelMap: { xhigh: 'xhigh' } } : {}),
+        });
+        const run = vi.fn(async ({ environment }: LocalCliChildProcessInput) => {
+          const path = join(environment.PI_CODING_AGENT_DIR, 'settings.json');
+          expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({
+            defaultProvider: 'p', defaultModel: modelId, enabledModels: [`p/${modelId}`],
+            defaultThinkingLevel: enabled ? modelRef : 'off',
+          });
+          return { exitCode: 0, stderr: '', stdout: JSON.stringify({
+            type: 'message_end', message: { role: 'assistant', text: 'done' },
+          }) };
+        });
+        const adapter = new LocalCliExecutorAdapter({ driver, agentClassId: 'analyst', modelId,
+          runtimeBinding: runtime, authorizedBinding: binding, attemptsRoot: join(root, 'attempts'),
+          processRunner: { run, abort: vi.fn() } });
+        expect(await adapter.execute(executorInput(`normal-${modelRef}`))).toMatchObject({ success: true });
+        expect(await adapter.executeResponseOnly({ prompt: 'correct', maxBytes: 100 })).toMatchObject({ success: true });
+        expect(run).toHaveBeenCalledTimes(2);
+      }));
+      const template = JSON.parse(await readFile(join(root, 'rev/pi-home/.pi/agent/settings.json'), 'utf8'));
+      expect(template).not.toHaveProperty('defaultThinkingLevel');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('launches a Conversation reader in its writable scratch with isolated temporary/cache directories', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'reader-adapter-'));
     try {

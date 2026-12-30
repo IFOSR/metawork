@@ -12,6 +12,9 @@ import { verifyExecutorPi } from '../../apps/desktop/packaging/verify-executor-p
 import { ManagerAgent } from '../../src/planning/manager-host/manager-agent.js';
 import { buildManagerEnvironment } from '../../src/planning/manager-host/environment.js';
 import { writeManagerMcpConfig } from '../../src/planning/manager-host/mcp-config.js';
+import { PiCliDriver } from '../../src/executor/pi-cli-driver.js';
+import { LocalCliExecutorAdapter } from '../../src/executor/local-cli-executor-adapter.js';
+import { preparePiReasoningFixture } from '../support/pi-reasoning-fixture.js';
 
 // Real upstream process and extension, deterministic HTTP model. No credentials,
 // network model calls or personal Pi configuration are used by this acceptance.
@@ -24,7 +27,8 @@ describe.skipIf(process.env.RUN_PACKAGED_PI_E2E !== '1')('native packaged upstre
       for await (const chunk of request) body += chunk;
       const input = JSON.parse(body); requests.push(input);
       const manager = input.tools?.some((tool: any) => tool.function?.name === 'submit_manager_proposal');
-      const summary = JSON.stringify(input.messages).includes('MetaWork Manager final synthesis');
+      const summary = !input.tools?.length && ['MW-EXACT', 'MW-FINAL'].every(marker =>
+        JSON.stringify(input.messages).includes(marker));
       const latestUser = input.messages.findLastIndex((message: any) => message.role === 'user');
       const toolDone = input.messages.slice(latestUser + 1).some((message: any) => message.role === 'tool');
       const contextAvailable = input.tools?.some((tool: any) => tool.function?.name === 'read_metawork_context');
@@ -45,13 +49,13 @@ describe.skipIf(process.env.RUN_PACKAGED_PI_E2E !== '1')('native packaged upstre
         emit({}, 'tool_calls');
       } else if (manager && !(contextAvailable ? proposalDone : toolDone)) {
         emit({ tool_calls: [{ index: 0, id: 'proposal-1', type: 'function', function: {
-          name: 'submit_manager_proposal', arguments: JSON.stringify({ proposal: summary
-            ? { answer: 'Manager compared both certified markers.' }
-            : { verdict: 'grant', reason: 'fixture', grantedScope: 'once' } }),
+          name: 'submit_manager_proposal', arguments: JSON.stringify({
+            proposal: { verdict: 'grant', reason: 'fixture', grantedScope: 'once' },
+          }),
         } }] });
         emit({}, 'tool_calls');
       } else {
-        emit({ content: 'native-pi-review-ok' }); emit({}, 'stop');
+        emit({ content: summary ? 'Manager compared both certified markers.' : 'native-pi-review-ok' }); emit({}, 'stop');
       }
       response.write(`data: ${JSON.stringify({ id: 'usage', object: 'chat.completion.chunk', choices: [],
         usage: { prompt_tokens: 17, completion_tokens: 3, total_tokens: 20 } })}\n\n`);
@@ -99,7 +103,8 @@ describe.skipIf(process.env.RUN_PACKAGED_PI_E2E !== '1')('native packaged upstre
         model: { providerRef: 'review', modelRef: 'review-model' }, tools: ['submit_manager_proposal'],
       });
       expect(result.proposal).toMatchObject({ verdict: 'grant' });
-      expect(result.assistantReply).toBe('native-pi-review-ok');
+      // Permission turns settle at the proposal without a follow-up assistant reply.
+      expect(result.assistantReply).toBe('');
       const synthesized = await agent.plan({
         conversationId: 'dialogue-summary', taskId: 'task-summary', generationId: null,
         goal: 'Compare the two markers',
@@ -146,6 +151,25 @@ describe.skipIf(process.env.RUN_PACKAGED_PI_E2E !== '1')('native packaged upstre
       });
       expect(output).toContain('native-pi-review-ok');
       expect(requests.length).toBeGreaterThanOrEqual(3);
+
+      // Inspect final request bodies. Pi may clamp a level even when the
+      // generated settings.json contains the requested string.
+      const generatedRuntimeRoot = join(root, 'generated');
+      const fixture = await preparePiReasoningFixture(generatedRuntimeRoot, `http://127.0.0.1:${address.port}/v1`);
+      const driver = new PiCliDriver({ command, generatedRuntimeRoot });
+      for (const level of fixture.levels) {
+        const { binding, runtime, modelId } = await fixture.resolve(level);
+        const adapter = new LocalCliExecutorAdapter({
+          agentClassId: binding.agentClassRef, driver, modelId, runtimeBinding: runtime,
+          authorizedBinding: binding, attemptsRoot: join(root, 'attempts'), idleTimeoutMs: 10_000,
+        });
+        const result = await adapter.executeResponseOnly({ prompt: 'Return native-pi-review-ok', maxBytes: 1024 });
+        expect(result).toMatchObject({ success: true, output: 'native-pi-review-ok' });
+        const request = requests.at(-1)!;
+        expect(request.model).toBe(modelId);
+        if (level === 'auto' || level === 'disabled') expect(request).not.toHaveProperty('reasoning_effort');
+        else expect(request.reasoning_effort).toBe(level);
+      }
     } finally {
       await agent?.close();
       await new Promise<void>(resolve => server.close(() => resolve()));

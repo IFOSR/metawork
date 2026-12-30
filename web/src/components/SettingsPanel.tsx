@@ -804,7 +804,7 @@ export function SettingsPanel({
         ...(model.latencyTier ? { latencyTier: model.latencyTier } : {}),
         ...(model.qualityTier ? { qualityTier: model.qualityTier } : {}),
         routingNotes: hasRoutingNotes(model.routingNotes) ? model.routingNotes : undefined,
-        reasoning: model.reasoning ?? (sameIdentity ? originalModel.reasoning : undefined) ?? 'high',
+        reasoning: model.reasoning ?? (sameIdentity ? originalModel.reasoning : undefined) ?? 'auto',
         enabled: model.enabled !== false,
       };
     }
@@ -2155,12 +2155,13 @@ export function SettingsPanel({
                                       <span>推理等级</span>
                                       <select
                                         className="text-input"
-                                        value={catalog.models[option.modelRef]?.reasoning ?? ''}
+                                        value={catalog.models[option.modelRef]?.reasoning ?? 'auto'}
                                         disabled={loading || executorLoading}
                                         onChange={event => updateModelString(option.modelRef!, 'reasoning', event.target.value)}
                                       >
-                                        <option value="">自动</option><option value="disabled">关闭</option>
+                                        <option value="auto">跟随服务端默认值</option><option value="disabled">关闭</option>
                                         <option value="low">低</option><option value="medium">中</option><option value="high">高</option>
+                                        <option value="xhigh">超高（xhigh）</option>
                                       </select>
                                     </label>
                                     <label className="settings-field">

@@ -1,6 +1,6 @@
 import { redactSensitiveText } from '../utils/redact-sensitive-text.js';
 import type { ExecutorAffordanceId } from '../routing/types.js';
-import type { HarnessExecutionProtocolId } from '../configuration/types.js';
+import type { ExecutorRuntimeConfiguration, HarnessExecutionProtocolId } from '../configuration/types.js';
 
 export interface HarnessProbeResult {
   available: boolean;
@@ -120,10 +120,10 @@ export interface RuntimeHomeInput {
   bindingFingerprint: string;
   attemptsRoot: string;
   environment: Record<string, string>;
-  /** Attempt model binding. Pi drivers seed it into the copied home settings:
-   *  the vendored Planner CLI denies `--provider`/`--model` client flags. */
+  /** Model binding and settings from the authorized configuration revision. */
   providerRef?: string;
   modelId?: string;
+  runtimeSettings?: ExecutorRuntimeConfiguration['settings'];
 }
 
 export interface MaterializedRuntimeHome {
